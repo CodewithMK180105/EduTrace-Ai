@@ -9,41 +9,21 @@ const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
  * @param {string} url - YouTube URL
  * @returns {string|null} - Video ID or null
  */
-const extractVideoId = (url) => {
+const extractVideoId = value => {
+  if (typeof value !== 'string') return null;
+  if (/^[\w-]{11}$/.test(value)) return value;
   try {
-    if (!url) return null;
-    const patterns = [
-      /(?:youtube\.com\/watch\?v=)([^&\s]+)/,
-      /(?:youtu\.be\/)([^?\s]+)/,
-      /(?:youtube\.com\/embed\/)([^?\s]+)/,
-      /(?:youtube\.com\/v\/)([^?\s]+)/
-    ];
-    
-    for (const pattern of patterns) {
-      const match = url.match(pattern);
-      if (match) return match[1];
-    }
-
-    // Check if it's already a 11-char ID
-    if (/^[a-zA-Z0-9_-]{11}$/.test(url)) return url;
-
-    const parsedUrl = new URL(url);
-    if (parsedUrl.hostname.includes('youtube.com')) {
-      return parsedUrl.searchParams.get('v');
-    } else if (parsedUrl.hostname.includes('youtu.be')) {
-      return parsedUrl.pathname.slice(1);
-    }
-  } catch (error) {
-    console.error('Invalid URL passed to extractVideoId:', url);
+    const url = new URL(value);
+    const host = url.hostname.replace(/^(www\.|m\.)/, '');
+    if (!['youtube.com', 'youtu.be'].includes(host)) return null;
+    const id = host === 'youtu.be' ? url.pathname.slice(1) :
+      url.searchParams.get('v') || url.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]+)/)?.[1];
+    return id && /^[\w-]{11}$/.test(id) ? id : null;
+  } catch {
+    return null;
   }
-  return null;
 };
 
-/**
- * Checks if cached transcript exists and is still valid
- * @param {string} videoId - YouTube video ID
- * @returns {Object|null} - Cached transcript or null
- */
 const getCachedTranscript = (videoId) => {
   const cached = transcriptCache.get(videoId);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
@@ -90,67 +70,17 @@ const fetchTranscript = async (url) => {
 
     console.log(`[TranscriptService] Fetching transcript for videoId: ${videoId} using SerpAPI`);
     
-    const serpApiKey = process.env.SERPAPI_KEY;
-    if (!serpApiKey) {
-      throw new Error('SERPAPI_KEY not configured in environment variables');
-    }
-
-    // Call SerpAPI for YouTube transcript
-    const serpUrl = 'https://serpapi.com/search.json';
-    
-    // Fetch both transcript and video details
-    const [transcriptResponse, videoResponse] = await Promise.all([
-      axios.get(serpUrl, {
-        params: {
-          engine: 'youtube_video_transcript',
-          v: videoId,
-          api_key: serpApiKey
-        },
-        timeout: 15000 // Reduced from 30s to 15s
-      }),
-      axios.get(serpUrl, {
-        params: {
-          engine: 'youtube',
-          v: videoId,
-          api_key: serpApiKey
-        },
-        timeout: 15000 // Reduced from 30s to 15s
-      }).catch(() => ({ data: null })) // Ignore video details error
-    ]);
-
-    // Extract video title if available from SerpAPI
-    let videoTitle = null;
-    if (videoResponse.data) {
-      const videoData = videoResponse.data;
-      console.log('[TranscriptService] Video response keys:', Object.keys(videoData));
-      
-      // Try multiple possible locations for title
-      if (videoData.video_results && videoData.video_results[0] && videoData.video_results[0].title) {
-        videoTitle = videoData.video_results[0].title;
-      } else if (videoData.title) {
-        videoTitle = videoData.title;
-      } else if (videoData.videos && videoData.videos[0] && videoData.videos[0].title) {
-        videoTitle = videoData.videos[0].title;
-      }
-      
-      console.log('[TranscriptService] Extracted title from SerpAPI:', videoTitle);
-    }
-
-    // Fallback: Use YouTube oEmbed API for title
-    if (!videoTitle) {
-      try {
-        const oembedUrl = `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`;
-        const oembedResponse = await axios.get(oembedUrl, { timeout: 5000 });
-        if (oembedResponse.data && oembedResponse.data.title) {
-          videoTitle = oembedResponse.data.title;
-          console.log('[TranscriptService] Extracted title from oEmbed:', videoTitle);
-        }
-      } catch (err) {
-        console.log('[TranscriptService] oEmbed fetch failed:', err.message);
-      }
-    }
-
-    const response = transcriptResponse;
+    const serpApiKey = process.env.EDUTRACE_SERPAPI_KEY;
+    if (!serpApiKey) throw new Error('A new SerpApi key is required. Set EDUTRACE_SERPAPI_KEY in backend/.env.local.');
+    const response = await axios.get('https://serpapi.com/search.json', {
+      params: { engine: 'youtube_video_transcript', v: videoId, api_key: serpApiKey },
+      timeout: 30000, maxRedirects: 0
+    }).catch(err => {
+      const status = err.response?.status;
+      throw new Error(status === 401 || status === 403 ? 'Check the new SerpApi key.' :
+        status === 429 ? 'SerpApi quota exceeded.' : 'Could not retrieve captions from SerpApi.');
+    });
+    let videoTitle = response.data?.video_info?.title;
 
     if (!response.data || !response.data.transcript) {
       throw new Error('No transcript available for this video');
@@ -165,7 +95,7 @@ const fetchTranscript = async (url) => {
     console.log(`[TranscriptService] Got ${transcriptList.length} segments from SerpAPI.`);
 
     let rawText = '';
-    const segments = transcriptList.map(item => {
+    const segments = transcriptList.map((item, index) => {
       // Decode HTML entities commonly found in transcripts
       const text = (item.snippet || '')
         .replace(/&amp;/g, '&')
@@ -178,14 +108,18 @@ const fetchTranscript = async (url) => {
         
       rawText += text + ' ';
 
-      // SerpAPI returns start_ms and end_ms in milliseconds
-      const startTime = (item.start_ms || 0) / 1000;
-      const endTime = (item.end_ms || 0) / 1000;
+      // Some caption tracks only supply starts. Keep the last cue as a
+      // point in time when neither a duration nor a following cue exists.
+      const start = Number(item.start_ms);
+      const end = Number(item.end_ms);
+      const next = Number(transcriptList[index + 1]?.start_ms);
+      if (!Number.isFinite(start) || start < 0) throw new Error('Invalid caption timestamp.');
+      const stop = end > start ? end : next > start ? next : start;
 
       return {
         text,
-        startTime: Math.round(startTime * 100) / 100,
-        endTime: Math.round(endTime * 100) / 100
+        startTime: start / 1000,
+        endTime: stop / 1000
       };
     });
 

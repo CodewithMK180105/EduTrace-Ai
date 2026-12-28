@@ -1,0 +1,121 @@
+import os
+import logging
+import json
+from fastapi.responses import StreamingResponse
+from workflows import stream_chat
+from asyncio import to_thread
+from retrieval import IndexRequest, IndexMiss, index_source, Search, Scope, NO_EVIDENCE, retrieve, remove
+import secrets
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from documents import read_pdf
+
+from workflows import Chat, InvalidOutput, Quiz, Transcript, Unavailable, normalize, run
+
+
+load_dotenv(Path(__file__).with_name(".env"))
+
+
+def authenticate(authorization: str = Header(default="")):
+    token = os.getenv("AI_SERVICE_TOKEN")
+    if not token or not secrets.compare_digest(authorization.encode(), f"Bearer {token}".encode()):
+        raise HTTPException(401, "Invalid service credentials")
+
+
+app = FastAPI(dependencies=[Depends(authenticate)], docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.get("/ai/health")
+def health():
+    return {"ok": True, "providerConfigured": bool(os.getenv("GEMINI_API_KEY"))}
+
+
+@app.post("/ai/transcript/process")
+def process(data: Transcript):
+    return normalize(data)
+
+
+@app.post("/ai/pdf/extract")
+async def extract_pdf(request: Request):
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > 8 * 1024 * 1024:
+            raise HTTPException(413, "PDF exceeds 8 MB.")
+    try:
+        return await to_thread(read_pdf, bytes(raw))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+async def respond(data: Transcript):
+    if sum(len(s.text) for s in data.segments) > 500_000:
+        raise HTTPException(413, "Transcript exceeds processing limit")
+    try:
+        return await run(data)
+    except InvalidOutput:
+        raise HTTPException(502, "Invalid model response") from None
+    except TimeoutError:
+        raise HTTPException(504, "Model timed out") from None
+    except Unavailable:
+        raise HTTPException(503, "Model unavailable") from None
+
+
+@app.post("/ai/summary/generate")
+async def summary(data: Transcript):
+    return await respond(data)
+
+
+@app.post("/ai/sources/index")
+def prepare_source(data: IndexRequest):
+    try:
+        return index_source(data)
+    except Exception as exc:
+        logging.getLogger("uvicorn.error").warning("Index failed: %s", type(exc).__name__)
+        raise HTTPException(503, "Index unavailable") from None
+
+
+@app.post("/ai/chat")
+async def chat(data: Search, stream: bool = False):
+    try:
+        segments = await to_thread(retrieve, data)
+    except IndexMiss:
+        raise HTTPException(409, "Source needs indexing") from None
+    except Exception as exc:
+        logging.getLogger("uvicorn.error").warning("Retrieval failed: %s", type(exc).__name__)
+        raise HTTPException(503, "Lecture retrieval unavailable") from None
+    context = Chat(segments=segments, question=data.question, history=data.history) if segments else None
+    if stream:
+        async def events():
+            try:
+                if context:
+                    async for event in stream_chat(context):
+                        if "result" in event and event["result"]["evidence"] is None:
+                            break
+                        yield json.dumps(event) + "\n"
+                        if "result" in event:
+                            return
+                yield json.dumps({"result": {"text": NO_EVIDENCE, "evidence": None}}) + "\n"
+            except Exception as exc:
+                logging.getLogger("uvicorn.error").warning("Chat stream failed: %s", type(exc).__name__)
+                yield '{"error":"Generation interrupted"}\n'
+        return StreamingResponse(events(), media_type="application/x-ndjson")
+    if context:
+        answer = await respond(context)
+        if answer["evidence"] is not None:
+            return answer
+    return {"text": NO_EVIDENCE, "evidence": None}
+
+
+@app.post("/ai/sources/remove")
+def remove_source(scope: Scope):
+    remove(scope)
+    return {"ok": True}
+
+
+@app.post("/ai/quiz/generate")
+async def quiz(data: Quiz):
+    return await respond(data)

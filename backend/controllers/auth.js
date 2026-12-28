@@ -1,9 +1,10 @@
 const User = require('../models/User');
+const StoreItem = require('../models/StoreItem');
 const jwt = require('jsonwebtoken');
 
 const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRE,
+  return jwt.sign({ id }, process.env.EDUTRACE_JWT_SECRET, {
+    expiresIn: process.env.EDUTRACE_JWT_EXPIRE || '12h',
   });
 };
 
@@ -73,7 +74,8 @@ exports.loginUser = async (req, res) => {
 
 exports.getMe = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('-password').populate('redeemedItems.itemId');
+    const user = await User.findById(req.user.id).select('-password')
+      .populate({ path: 'redeemedItems.itemId', model: StoreItem });
     res.json({ success: true, user });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

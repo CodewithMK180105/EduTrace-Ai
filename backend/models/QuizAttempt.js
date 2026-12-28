@@ -27,4 +27,6 @@ const quizAttemptSchema = new mongoose.Schema({
   status: { type: String, enum: ['in-progress', 'completed', 'abandoned'], default: 'in-progress' }
 }, { timestamps: true });
 
+quizAttemptSchema.index({ quizId: 1, studentId: 1, status: 1 });
+
 module.exports = mongoose.model('QuizAttempt', quizAttemptSchema);

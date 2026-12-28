@@ -4,7 +4,7 @@ const { protect } = require('../middleware/auth');
 const { generateAdvancedTranscript, downloadTranscriptPDF } = require('../controllers/transcriptionController');
 
 // @route   POST /api/transcription/advanced
-// @desc    Generate transcript using yt-dlp and n8n
+// @desc    Generate transcript using SerpAPI and the AI service
 // @access  Private
 router.post('/advanced', protect, generateAdvancedTranscript);
 

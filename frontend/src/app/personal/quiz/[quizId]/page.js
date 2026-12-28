@@ -157,6 +157,7 @@ export default function QuizTakingPage() {
       <div className="glass-card" style={{ padding: '2.5rem 2rem', marginBottom: '2rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem' }}>
            <h2 style={{ fontSize: '1.25rem', lineHeight: 1.5 }}>{currentQ.question}</h2>
+           {currentQ.sourceTimestamp?.pageNumber && <small>Source · page {currentQ.sourceTimestamp.pageNumber}</small>}
            {currentQ.exacttimestamp && (
              <div className="badge badge-blue" style={{ cursor: 'pointer', whiteSpace: 'nowrap' }} title="Play video at this embedded timestamp">
                 📎 Source {extractStartTime(currentQ.exacttimestamp)}

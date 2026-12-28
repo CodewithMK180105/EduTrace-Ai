@@ -21,7 +21,7 @@ export default function Home() {
 
       <div className="badge badge-blue" style={{ marginBottom: '2rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
         <Sparkles size={14} />
-        <span>Powered by Next.js & n8n</span>
+        <span>Powered by Next.js & LangGraph</span>
       </div>
 
       <h1 className="page-title" style={{ fontSize: '4rem', maxWidth: '800px', lineHeight: 1.1 }}>
@@ -59,7 +59,7 @@ export default function Home() {
         </div>
         <div className="glass-card">
           <h3 style={{ marginBottom: '0.5rem', color: 'var(--accent-secondary)' }}>2. AI Generation</h3>
-          <p style={{ color: 'var(--text-secondary)' }}>n8n orchestrates our AI to parse timestamps, generating highly accurate MCQs & Summaries.</p>
+          <p style={{ color: 'var(--text-secondary)' }}>Generate quizzes and summaries with timestamps that take you back to the lecture.</p>
         </div>
         <div className="glass-card">
           <h3 style={{ marginBottom: '0.5rem', color: 'var(--coin-gold)' }}>3. Learn & Earn</h3>

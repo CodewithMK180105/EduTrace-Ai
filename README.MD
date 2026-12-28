@@ -1,5 +1,13 @@
 # 🎓 EduTrace AI - Elevating Learning with AI Precision
 
+## Phase 3.5 local setup
+
+Install backend dependencies with `npm.cmd --prefix backend ci`. Start Redis with `docker compose up -d redis`. Set `EDUTRACE_REDIS_URL=redis://127.0.0.1:6379` in the ignored `backend/.env.local`. Without Redis the backend uses process-local jobs and caching. Restart the backend after changing settings.
+
+For new PDF uploads set `EDUTRACE_IMAGEKIT_URL_ENDPOINT` to your fresh `https://ik.imagekit.io/<id>` endpoint and `EDUTRACE_IMAGEKIT_PRIVATE_KEY` to the new private key in that file. Keep credentials server-side. Run `node backend/scripts/checkImageKit.js` to upload, read and delete a synthetic PDF. Missing settings block new uploads by default. For offline development explicitly set `EDUTRACE_FILE_STORAGE=local` to use `backend/.local/documents`. Existing PDFs stay in their original storage.
+
+See [Phase 3.5 verification](PHASE.md#measurements-and-verification) and the [AI service guide](ai-service/README.md).
+
 ## Deployed Link: [View Project](https://edutrace-ai.onrender.com/)
 
 <img src="./frontend/public/hero.png" alt="Hero Image" width="400" height="200">
@@ -61,7 +69,7 @@ EduTrace AI is a next-generation educational platform that leverages Artificial 
 
 ### AI & Automation
 - **Transcript API**: SERP API for YouTube transcript extraction
-- **Workflow Engine**: [n8n](https://n8n.io/) for AI-powered content generation
+- **AI workflows** use FastAPI, LangChain, LangGraph and Gemini.
 - **AI Processing**: Automated quiz generation, summarization, and doubt resolution
 
 ---
@@ -106,7 +114,7 @@ EduTrace AI is a next-generation educational platform that leverages Artificial 
 - Node.js (v18+)
 - MongoDB Atlas or Local instance
 - SERP API key for YouTube transcript extraction
-- n8n instance (for AI workflow automation)
+- Python 3.11 or Docker Compose and a Gemini API key. Start the [AI service](ai-service/README.md) before using learning features.
 
 ### Installation
 
@@ -120,7 +128,7 @@ EduTrace AI is a next-generation educational platform that leverages Artificial 
    ```bash
    cd backend
    npm install
-   # Create a .env file based on the Environment Variables section below
+   # Configure .env.local from .env.local.example. Run npm run db in a separate backend terminal.
    npm run dev
    ```
 
@@ -140,21 +148,39 @@ EduTrace AI is a next-generation educational platform that leverages Artificial 
 
 ## 🔐 Environment Variables
 
-### Backend (`/backend/.env`)
+### Backend (`/backend/.env.local`)
 | Variable | Description |
 | :--- | :--- |
-| `PORT` | Server port (default: 5000) |
-| `MONGODB_URI` | Your MongoDB connection string |
-| `JWT_SECRET` | Secret key for token generation |
-| `SERP_API_KEY` | SERP API key for YouTube transcript extraction |
-| `N8N_CHAT_WEBHOOK` | n8n webhook for chat/doubt resolution |
-| `N8N_TRANSCRIPTION_WEBHOOK` | n8n webhook for transcription processing |
-| `N8N_QUIZ_WEBHOOK_URL` | n8n webhook for quiz generation |
+| EDUTRACE_PORT | Express port, default 5050 |
+| EDUTRACE_MONGODB_URI | Fresh authenticated MongoDB URI. See local setup below. |
+| EDUTRACE_JWT_SECRET | New random signing secret, at least 32 characters |
+| EDUTRACE_JWT_EXPIRE | Session lifetime, default 12h |
+| EDUTRACE_FRONTEND_URL | Frontend origin, default http://localhost:3000 |
+| EDUTRACE_SERPAPI_KEY | Fresh SerpApi credential in the ignored backend/.env.local file |
+| AI_SERVICE_URL | Internal AI endpoint, default http://127.0.0.1:8000 |
+| AI_SERVICE_TOKEN | Shared service credential. Local development reads it from ai-service/.env if unset. |
+
+### MongoDB Atlas
+
+Set EDUTRACE_ATLAS_HOST to the hostname alone, EDUTRACE_ATLAS_USER to the database user and EDUTRACE_ATLAS_PASSWORD to its fresh, unencoded password in backend/.env.local. Restart Express after saving. The database is edutrace_v2. Run npm run db:check from backend for a read-only connection test. Leaving the password empty selects EDUTRACE_MONGODB_URI. The local launcher is independent. Switching connections does not transfer existing data. The store seed script deletes existing store items on the selected database.
+
+### Local MongoDB
+
+The backend reads backend/.env.local and ignores legacy backend/.env credentials. For a new checkout, copy backend/.env.local.example, generate independent random values for the development password and JWT signing key, and use mongodb://edutrace:<random-hex-password>@127.0.0.1:27018/edutrace_v2 for EDUTRACE_MONGODB_URI. Do not replace an existing password without updating the database account.
+
+With mongod on PATH, run npm run db from backend. Keep it running while using the application. This starts a dedicated loopback-only MongoDB with authentication, an app user limited to edutrace_v2 and a separate admin credential in the ignored backend/.local folder. Preserve that folder and the ignored configuration. Run npm run db -- --check to verify startup and stop the test process instead. The store starts empty. The seed script replaces existing store items.
+
+### YouTube transcript setup
+
+1. [Create a SerpApi account or sign in](https://serpapi.com/users/sign_in).
+2. Open [Manage API Key](https://serpapi.com/manage-api-key) and copy a fresh private key. Do not reuse the legacy project key.
+3. Set EDUTRACE_SERPAPI_KEY in backend/.env.local and restart Express. The template is backend/.env.local.example. Keep the key out of the frontend, Git and chat.
+4. In Personal Learning, open a video with available captions. The server uses the [YouTube Video Transcript API](https://serpapi.com/youtube-video-transcript). PDF learning and existing saved captions work without this credential.
 
 ### Frontend (`/frontend/.env.local`)
 | Variable | Description |
 | :--- | :--- |
-| `NEXT_PUBLIC_API_URL` | Backend API URL (default: http://localhost:5000) |
+| `NEXT_PUBLIC_API_URL` | Backend API URL (default: http://127.0.0.1:5050/api) |
 
 ---
 

@@ -1,17 +1,27 @@
 const mongoose = require('mongoose');
 
 const videoSchema = new mongoose.Schema({
-  youtubeUrl: { type: String, required: true },
+  sourceType: { type: String, enum: ['pdf', 'youtube'], default: 'youtube' },
+  fileStorage: { type: String, enum: ['private', 'imagekit'] },
+  imagekitFile: { type: new mongoose.Schema({ fileId: String, filePath: String }, { _id: false }), select: false },
+  indexVersion: String,
+  indexState: { type: String, enum: ['queued', 'ready', 'failed'] },
+  indexRef: { revision: String, count: Number },
+  pdfFile: { type: Buffer, select: false },
+  pageCount: Number,
+  chapters: [{ title: String, start: Number, end: Number }],
+  youtubeUrl: { type: String, required() { return this.sourceType !== 'pdf'; } },
   youtubeVideoId: { type: String },
   title: { type: String },
   thumbnail: { type: String },
   duration: { type: Number }, // seconds
-  audioUrl: { type: String }, // ImageKit URL for n8n processing
+  audioUrl: { type: String },
   transcript: {
     raw: { type: String },
     segments: [
       {
         text: { type: String },
+        pageNumber: Number,
         startTime: { type: Number },
         endTime: { type: Number }
       }
@@ -36,17 +46,22 @@ const videoSchema = new mongoose.Schema({
     ],
     summaryCitation: {
       evidence: String,
+      pageNumber: Number,
       timestampRange: String,
       youtubeVideoTitle: String
     },
     doubts: { type: String },
     doubtsCitation: {
       evidence: String,
+      pageNumber: Number,
       timestampRange: String,
       youtubeVideoTitle: String
     },
     generatedAt: { type: Date }
   }
 }, { timestamps: true });
+
+videoSchema.index({ uploadedBy: 1, mode: 1, createdAt: -1 });
+videoSchema.index({ youtubeVideoId: 1, mode: 1, classroomId: 1 });
 
 module.exports = mongoose.model('Video', videoSchema);

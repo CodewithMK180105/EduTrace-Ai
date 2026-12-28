@@ -4,8 +4,14 @@ import { useState, useEffect, useRef } from 'react';
 import { Send, MessageSquare, User, Bot, AlertCircle, Quote, Clock, Sparkles } from 'lucide-react';
 import api from '@/lib/api';
 
-export default function ChatInterface({ videoId }) {
+export default function ChatInterface({ videoId, selection, onPage }) {
+    return <LectureChat key={videoId} videoId={videoId} selection={selection} onPage={onPage} />;
+}
+
+function LectureChat({ videoId, selection, onPage }) {
+    const [historyError, setHistoryError] = useState(false);
     const [messages, setMessages] = useState([]);
+    const [preview, setPreview] = useState('');
     const [input, setInput] = useState('');
     const [loading, setLoading] = useState(false);
     const [historyLoading, setHistoryLoading] = useState(true);
@@ -24,7 +30,7 @@ export default function ChatInterface({ videoId }) {
             const seconds = parseInt(parts[2]) || 0;
             return hours * 3600 + minutes * 60 + seconds;
         } else if (parts.length === 2) {
-            // MM:SS format (from n8n)
+            // MM:SS format
             const minutes = parseInt(parts[0]) || 0;
             const seconds = parseInt(parts[1]) || 0;
             return minutes * 60 + seconds;
@@ -64,40 +70,31 @@ export default function ChatInterface({ videoId }) {
     };
 
     useEffect(() => {
-        if (videoId) {
-            // Clear localStorage on page load to ensure chats are temporary
-            localStorage.removeItem(`chat_${videoId}`);
-            setMessages([]);
-            setSessionId(null);
-            setHistoryLoading(false);
-            
-            // Fetch video data to get YouTube video ID
-            const fetchVideoData = async () => {
-                try {
-                    const response = await api.get(`/personal/video/${videoId}`);
-                    if (response.data.success && response.data.video) {
-                        setYoutubeVideoId(response.data.video.youtubeVideoId);
-                    }
-                } catch (error) {
-                    console.error('Failed to fetch video data:', error);
-                }
-            };
-            fetchVideoData();
-        }
-    }, [videoId]);
+        if (!videoId) return;
+        const controller = new AbortController();
+        api.post('/chat/' + videoId + '/history', { selection }, { signal: controller.signal })
+            .then(({ data }) => {
+                const latest = data.sessions[0];
+                setYoutubeVideoId(data.youtubeVideoId);
+                setSessionId(latest?._id || null);
+                setMessages(latest?.messages || []);
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setHistoryError(true);
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setHistoryLoading(false);
+            });
+        return () => controller.abort();
+    }, [videoId, selection]);
 
     useEffect(() => {
         scrollToBottom();
-    }, [messages]);
-
-    const fetchChatHistory = async () => {
-        // No longer fetching from MongoDB, using localStorage only
-        setHistoryLoading(false);
-    };
+    }, [messages, historyLoading, preview]);
 
     const handleSend = async (e) => {
         e.preventDefault();
-        if (!input.trim() || loading || !videoId) return;
+        if (!input.trim() || historyLoading || loading || !videoId) return;
 
         const userQuestion = input.trim();
         setInput('');
@@ -108,22 +105,31 @@ export default function ChatInterface({ videoId }) {
         setMessages((prev) => [...prev, tempUserMsg]);
 
         try {
-            const response = await api.post(`/chat/${videoId}`, {
-                question: userQuestion,
-                sessionId: null // No session ID needed for localStorage
+            const { data } = await api.post('/chat/' + videoId, {
+                question: userQuestion, selection, sessionId
+            }, {
+                adapter: 'fetch', responseType: 'stream',
+                headers: { Accept: 'application/x-ndjson' }
             });
-
-            if (response.data.success) {
-                const assistantMsg = {
-                    role: 'assistant',
-                    ...response.data.response,
-                    timestamp: new Date()
-                };
-                setMessages((prev) => [...prev, assistantMsg]);
-                
-                // Store messages in localStorage
-                const updatedMessages = [...messages, tempUserMsg, assistantMsg];
-                localStorage.setItem(`chat_${videoId}`, JSON.stringify(updatedMessages));
+            const reader = data.pipeThrough(new TextDecoderStream()).getReader();
+            let buffer = '';
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) throw new Error('Incomplete chat response');
+                buffer += value;
+                const lines = buffer.split('\n');
+                buffer = lines.pop();
+                for (const line of lines) {
+                    if (!line) continue;
+                    const event = JSON.parse(line);
+                    if (event.error) throw new Error(event.error);
+                    if (event.preview) setPreview(event.preview);
+                    if (event.success) {
+                        setSessionId(event.sessionId);
+                        setMessages(prev => [...prev, event.response]);
+                        return;
+                    }
+                }
             }
         } catch (error) {
             console.error('Chat error:', error);
@@ -135,10 +141,8 @@ export default function ChatInterface({ videoId }) {
             };
             setMessages((prev) => [...prev, errorMsg]);
             
-            // Store error message in localStorage as well
-            const updatedMessages = [...messages, tempUserMsg, errorMsg];
-            localStorage.setItem(`chat_${videoId}`, JSON.stringify(updatedMessages));
         } finally {
+            setPreview('');
             setLoading(false);
         }
     };
@@ -180,7 +184,7 @@ export default function ChatInterface({ videoId }) {
                     <div style={{ textAlign: 'center', opacity: 0.5, marginTop: '2rem' }}>Loading conversation history...</div>
                 ) : messages.length === 0 ? (
                     <div style={{ textAlign: 'center', marginTop: '2rem' }}>
-                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>No messages yet. Ask anything about the lesson!</p>
+                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>{historyError ? 'Unable to load earlier messages. Refresh to retry.' : 'Ask a question about this material.'}</p>
                     </div>
                 ) : (
                     messages.map((msg, idx) => (
@@ -246,20 +250,20 @@ export default function ChatInterface({ videoId }) {
                                             {msg.evidence && msg.evidence.length > 0 && (
                                                 <div style={{ marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                                                     <p style={{ fontSize: '0.75rem', fontWeight: 'bold', textTransform: 'uppercase', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                                        <Quote size={12} /> Evidence from Transcript
+                                                        <Quote size={12} /> Source evidence
                                                     </p>
                                                     
                                                     {/* Display video title at the top of evidence section */}
                                                     {msg.youtubeVideoTitle && (
                                                         <div style={{ background: 'rgba(99, 102, 241, 0.1)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', marginBottom: '0.5rem' }}>
                                                             <span style={{ fontSize: '0.8rem', fontWeight: '500', color: 'var(--accent-primary)' }}>
-                                                                <strong>Video:</strong> {msg.youtubeVideoTitle}
+                                                                <strong>Source</strong> {msg.youtubeVideoTitle}
                                                             </span>
                                                         </div>
                                                     )}
                                                     
                                                     {/* Display all timestamps from timestampRange */}
-                                                    {msg.timestampRange && (
+                                                    {msg.timestampRange && youtubeVideoId && (
                                                         <div style={{ background: 'rgba(99, 102, 241, 0.1)', padding: '0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', marginBottom: '0.5rem' }}>
                                                             <p style={{ fontSize: '0.75rem', fontWeight: 'bold', textTransform: 'uppercase', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
                                                                 <Clock size={12} /> Relevant Timestamps
@@ -267,7 +271,7 @@ export default function ChatInterface({ videoId }) {
                                                             {extractAllTimestamps(msg.timestampRange).map((ts, tsIdx) => (
                                                                 <div key={tsIdx} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.25rem' }}>
                                                                     <a
-                                                                        href={`https://www.youtube.com/watch?v=${youtubeVideoId}&t=${ts.seconds}s`}
+                                                                        href={`https://www.youtube.com/watch?v=${encodeURIComponent(youtubeVideoId)}&t=${ts.seconds}s`}
                                                                         target="_blank"
                                                                         rel="noopener noreferrer"
                                                                         style={{ color: 'var(--accent-primary)', textDecoration: 'underline', fontSize: '0.75rem' }}
@@ -279,6 +283,10 @@ export default function ChatInterface({ videoId }) {
                                                         </div>
                                                     )}
                                                     
+                                                     {msg.evidence[0].pageNumber && onPage && <button className="btn btn-secondary"
+                                                        onClick={() => onPage(msg.evidence[0].pageNumber)}>
+                                                        Go to page {msg.evidence[0].pageNumber}
+                                                    </button>}
                                                     {msg.evidence.map((ev, eIdx) => (
                                                         <div key={eIdx} style={{ background: 'rgba(255,255,255,0.03)', padding: '0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
                                                             <p style={{ fontSize: '0.85rem', fontStyle: 'italic', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>"{ev.transcriptExcerpt}"</p>
@@ -296,6 +304,9 @@ export default function ChatInterface({ videoId }) {
                         </div>
                     ))
                 )}
+                {loading && <div role="status" style={{whiteSpace:'pre-wrap', lineHeight:1.6, padding:'1rem'}}>
+                    {preview || 'Finding relevant passages…'}
+                </div>}
                 <div ref={messagesEndRef} />
             </div>
 
@@ -309,14 +320,14 @@ export default function ChatInterface({ videoId }) {
                             placeholder="Type your question here..."
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
-                            disabled={loading || !videoId}
+                            disabled={historyLoading || loading || !videoId}
                             style={{ paddingRight: '1rem', width: '100%', height: '48px' }}
                         />
                     </div>
                     <button
                         type="submit"
                         className="btn btn-primary"
-                        disabled={loading || !input.trim() || !videoId}
+                        disabled={historyLoading || loading || !input.trim() || !videoId}
                         style={{
                             height: '48px',
                             padding: '0 1.5rem',

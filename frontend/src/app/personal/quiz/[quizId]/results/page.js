@@ -200,12 +200,7 @@ export default function QuizResultsPage() {
 
       console.log(`Total screenshots captured: ${screenshots.length}`);
 
-      // Get YouTube video title from results
-      const videoTitle = results.youtubeVideoId ? 
-        (results.detailedResults[0]?.youtubevideotitle || 'Assessment') : 'Assessment';
-      console.log('Video Title for PDF:', videoTitle);
-
-      // Send all screenshots to backend for continuous PDF generation
+      const videoTitle = results.detailedResults[0]?.youtubevideotitle || 'Assessment';
       const res = await api.post(`/quiz/${quizId}/report-pdf/${attemptId}`, {
         images: screenshots,
         continuous: true, // Flag to indicate no gaps between images
@@ -247,7 +242,7 @@ export default function QuizResultsPage() {
       
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', gap: '1rem', flexWrap: 'wrap' }}>
         <Link href={`${window.location.origin}/personal/video/${results.videoId}`} className="btn btn-secondary" style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }}>
-          <ArrowLeft size={16} /> Back to Video
+          <ArrowLeft size={16} /> Back to material
         </Link>
         <button ref={downloadButtonRef} onClick={handleDownload} className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1.25rem', fontSize: '0.85rem' }}>
           <Download size={16} /> Download PDF
@@ -338,15 +333,15 @@ export default function QuizResultsPage() {
                 </div>
               </div>
 
-              {/* Video Context Section */}
+              {/* Study material Section */}
               {item.youtubevideotitle && (
                 <div>
                   <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.5rem', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    📹 Video Context
+                    📹 Study material
                   </p>
                   <div style={{ fontSize: '0.9rem', lineHeight: 1.6, background: 'rgba(139, 92, 246, 0.05)', padding: '1rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(139, 92, 246, 0.2)', color: 'var(--text-secondary)' }}>
                     <div>
-                      <strong>Video:</strong> {item.youtubevideotitle}
+                      <strong>Source</strong> {item.youtubevideotitle}
                     </div>
                     {extractStartTime(item.exacttimestamp) && (
                       <div>
@@ -360,7 +355,7 @@ export default function QuizResultsPage() {
               {item.sourceTimestamp?.transcriptExcerpt && (
                 <div>
                   <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.5rem', fontWeight: '700' }}>
-                    📎 Citation from Video
+                    📎 Source excerpt
                   </p>
                   <div style={{ fontSize: '0.9rem', lineHeight: 1.6, fontStyle: 'italic', background: 'rgba(59, 130, 246, 0.05)', padding: '1rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(59, 130, 246, 0.2)', color: 'var(--text-secondary)' }}>
                     "{item.sourceTimestamp.transcriptExcerpt}"
@@ -369,7 +364,11 @@ export default function QuizResultsPage() {
               )}
             </div>
             
-            {(item.exacttimestamp || item.sourceTimestamp) && (
+            {item.sourceTimestamp?.pageNumber && <Link className="btn btn-secondary"
+              href={'/personal/video/' + results.videoId + '?page=' + item.sourceTimestamp.pageNumber}>
+              Review page {item.sourceTimestamp.pageNumber}
+            </Link>}
+            {results.sourceType !== 'pdf' && (item.exacttimestamp || item.sourceTimestamp) && (
               <div style={{ marginTop: '1.5rem', display: 'flex', justifyContent: 'flex-end' }}>
                  <span 
                    className="badge badge-blue" 

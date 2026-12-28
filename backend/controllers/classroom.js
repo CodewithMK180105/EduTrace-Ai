@@ -1,11 +1,13 @@
+const studentQuizFields = '-mcqs.correctAnswer -mcqs.explanation -shortAnswerQuestions.expectedAnswer -shortAnswerQuestions.keywords';
 const Classroom = require('../models/Classroom');
 const Video = require('../models/Video');
 const Quiz = require('../models/Quiz');
 const User = require('../models/User');
 const generateClassCode = require('../utils/classCodeGenerator');
 const { fetchTranscript } = require('../services/transcriptService');
-const { sendTranscriptToN8nAsync } = require('../services/n8nTranscriptionService');
-const n8nService = require('../services/n8nService');
+const ai = require('../services/aiClient');
+const jobs = require('../services/indexJobs');
+const sources = require('../services/learningSources');
 
 // @desc    Create a new classroom
 // @route   POST /api/classroom/create
@@ -32,7 +34,7 @@ exports.createClassroom = async (req, res) => {
 
     res.status(201).json({ success: true, classroom });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return ai.fail(res, error);
   }
 };
 
@@ -44,7 +46,7 @@ exports.getInstructorClasses = async (req, res) => {
     const classrooms = await Classroom.find({ instructorId: req.user.id });
     res.status(200).json({ success: true, classrooms });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return ai.fail(res, error);
   }
 };
 
@@ -78,12 +80,12 @@ exports.joinClassroom = async (req, res) => {
     await classroom.populate({
       path: 'quizzes',
       match: { isPublished: true },
-      select: '-mcqs.correctAnswer -mcqs.explanation -shortAnswerQuestions.expectedAnswer'
+      select: studentQuizFields
     });
 
     res.status(200).json({ success: true, classroom });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return ai.fail(res, error);
   }
 };
 
@@ -92,15 +94,24 @@ exports.joinClassroom = async (req, res) => {
 // @access  Private
 exports.getClassroomById = async (req, res) => {
   try {
-    const classroom = await Classroom.findById(req.params.classroomId)
-      .populate('students', 'name email avatar')
-      .populate('videos')
-      .populate('quizzes');
-
-    if (!classroom) return res.status(404).json({ success: false, message: 'Classroom not found' });
+    const classroom = req.classroom;
+    await classroom.populate('videos');
+    if (req.isClassOwner) {
+      await classroom.populate('students', 'name email avatar');
+      await classroom.populate('quizzes');
+    } else {
+      await classroom.populate({
+        path: 'quizzes',
+        match: { isPublished: true, classroomId: classroom._id },
+        select: studentQuizFields
+      });
+      const studentView = classroom.toObject();
+      delete studentView.students;
+      return res.status(200).json({ success: true, classroom: studentView });
+    }
     res.status(200).json({ success: true, classroom });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return ai.fail(res, error);
   }
 };
 
@@ -114,28 +125,26 @@ exports.addVideoToClassroom = async (req, res) => {
 
     let transcriptData = await fetchTranscript(youtubeUrl);
 
-    // Send transcript to n8n webhook for processing (fire-and-forget, don't wait)
-    console.log(`[Classroom] Sending transcript to n8n for video: ${transcriptData.videoId}`);
-    sendTranscriptToN8nAsync(transcriptData, youtubeUrl);
-
     const video = await Video.create({
       youtubeUrl,
       youtubeVideoId: transcriptData.videoId,
-      title: 'Classroom Video',
+      title: transcriptData.title || 'Classroom Video',
       thumbnail: `https://img.youtube.com/vi/${transcriptData.videoId}/default.jpg`,
-      transcript: { raw: transcriptData.raw, segments: transcriptData.segments },
+      transcript: await ai.processTranscript(transcriptData),
       uploadedBy: req.user.id,
       classroomId,
       mode: 'college'
     });
 
-    const classroom = await Classroom.findById(classroomId);
+    const classroom = req.classroom;
+    await sources.register(video);
+    await jobs.schedule(video);
     classroom.videos.push(video._id);
     await classroom.save();
 
     res.status(200).json({ success: true, video });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return ai.fail(res, error);
   }
 };
 
@@ -147,18 +156,21 @@ exports.verifyTranscript = async (req, res) => {
     const { segments, verified } = req.body;
     const { videoId } = req.params;
 
-    const video = await Video.findById(videoId);
+    const video = await Video.findOne({ _id: videoId, classroomId: req.classroom._id });
     if (!video) return res.status(404).json({ success: false, message: 'Video not found' });
 
     // Combine segments into raw text
     video.transcript.segments = segments;
     video.transcript.raw = segments.map(s => s.text).join(' ');
     video.transcriptVerified = verified !== undefined ? verified : true;
+    video.indexRef = undefined;
+    video.summary = undefined;
     await video.save();
+    await jobs.schedule(video);
 
     res.status(200).json({ success: true, video });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return ai.fail(res, error);
   }
 };
 
@@ -167,41 +179,18 @@ exports.verifyTranscript = async (req, res) => {
 // @access  Private/Instructor
 exports.generateClassroomQuiz = async (req, res) => {
   try {
-    const { videoId, numMCQs = 10, numSAQs = 5, difficulty = 'medium' } = req.body;
+    const { videoId, numMCQs = 10, difficulty = 'medium' } = req.body;
     const { classroomId } = req.params;
 
-    const video = await Video.findById(videoId);
+    if (typeof videoId !== 'string' || !/^[a-f\d]{24}$/i.test(videoId)) {
+      return res.status(400).json({ success: false, message: 'Invalid video ID' });
+    }
+    const video = await Video.findOne({ _id: videoId, classroomId: req.classroom._id });
     if (!video) return res.status(404).json({ success: false, message: 'Video not found' });
 
-    let n8nResponse;
-    try {
-      n8nResponse = await n8nService.generateQuiz({
-        transcript: video.transcript.raw,
-        video_id: video._id.toString(),
-        video_title: video.title,
-        num_mcqs: numMCQs,
-        num_saqs: numSAQs,
-        difficulty
-      });
-    } catch (err) {
-      return res.status(504).json({ success: false, error: 'AI_PROCESSING_TIMEOUT', message: err.message });
-    }
-
-    const quizData = n8nResponse?.mcqs ? n8nResponse : {
-      title: `${video.title} Quiz`,
-      videoId: video._id,
-      createdBy: req.user.id,
-      mode: 'college',
-      difficulty,
-      isPublished: false, // Instructor must explicitly publish
-      mcqs: [],
-      shortAnswerQuestions: [],
-      totalMCQs: 0,
-      totalSAQs: 0
-    };
-
+    const mcqs = await ai.generateQuiz(video, numMCQs, difficulty);
     const quiz = await Quiz.create({
-      ...quizData,
+      title: video.title + ' Quiz', difficulty, mcqs, totalMCQs: mcqs.length,
       videoId: video._id,
       classroomId,
       createdBy: req.user.id,
@@ -209,13 +198,13 @@ exports.generateClassroomQuiz = async (req, res) => {
       isPublished: false
     });
 
-    const classroom = await Classroom.findById(classroomId);
+    const classroom = req.classroom;
     classroom.quizzes.push(quiz._id);
     await classroom.save();
 
     res.status(200).json({ success: true, quiz });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return ai.fail(res, error);
   }
 };
 
@@ -227,7 +216,7 @@ exports.publishQuiz = async (req, res) => {
     const { timeLimit } = req.body;
     const { quizId } = req.params;
 
-    const quiz = await Quiz.findById(quizId);
+    const quiz = await Quiz.findOne({ _id: quizId, classroomId: req.classroom._id });
     if (!quiz) return res.status(404).json({ success: false, message: 'Quiz not found' });
 
     quiz.isPublished = true;
@@ -237,7 +226,7 @@ exports.publishQuiz = async (req, res) => {
     await quiz.save();
     res.status(200).json({ success: true, quiz });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return ai.fail(res, error);
   }
 };
 
@@ -248,14 +237,15 @@ exports.getStudentClasses = async (req, res) => {
   try {
     const classrooms = await Classroom.find({ students: req.user.id })
       .populate('instructorId', 'name')
+      .populate('videos', 'title thumbnail youtubeVideoId')
       .populate({
         path: 'quizzes',
         match: { isPublished: true },
-        select: '-mcqs.correctAnswer -mcqs.explanation -shortAnswerQuestions.expectedAnswer' // Hide answers
+        select: studentQuizFields // Hide answers
       });
     res.status(200).json({ success: true, classrooms });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return ai.fail(res, error);
   }
 };
 
@@ -265,10 +255,10 @@ exports.getStudentClasses = async (req, res) => {
 exports.getClassroomQuizzes = async (req, res) => {
   try {
     const quizzes = await Quiz.find({ classroomId: req.params.classroomId, isPublished: true })
-      .select('-mcqs.correctAnswer -mcqs.explanation -shortAnswerQuestions.expectedAnswer');
+      .select(studentQuizFields);
     res.status(200).json({ success: true, quizzes });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return ai.fail(res, error);
   }
 };
 
@@ -290,6 +280,6 @@ exports.getClassroomAnalytics = async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return ai.fail(res, error);
   }
 };

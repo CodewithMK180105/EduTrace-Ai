@@ -1,11 +1,11 @@
 const { fetchTranscript } = require('../services/transcriptService');
-const { sendTranscriptToN8n } = require('../services/n8nTranscriptionService');
+const ai = require('../services/aiClient');
 const PDFDocument = require('pdfkit');
 const path = require('path');
 
 /**
  * Handles YouTube URL submission for advanced transcription
- * Uses SerpAPI to fetch transcript and sends to n8n webhook
+ * Uses SerpAPI to fetch transcript and normalizes timed segments
  */
 exports.generateAdvancedTranscript = async (req, res) => {
     try {
@@ -28,34 +28,15 @@ exports.generateAdvancedTranscript = async (req, res) => {
             });
         }
 
-        // 2. Send transcript to n8n webhook
-        console.log(`Step 2: Sending transcript to n8n webhook`);
-        let n8nResponse;
-        try {
-            n8nResponse = await sendTranscriptToN8n(transcriptData, youtubeUrl);
-        } catch (err) {
-            console.error('n8n webhook error:', err.message);
-            // Don't fail if n8n fails - we still have the transcript
-            n8nResponse = null;
-        }
-
-        // 3. Return the transcript to the client
+        const transcript = await ai.processTranscript(transcriptData);
         res.status(200).json({
             success: true,
-            transcript: {
-                raw: transcriptData.raw,
-                segments: transcriptData.segments
-            },
-            n8nResponse: n8nResponse,
+            transcript,
             message: 'Transcript fetched successfully via SerpAPI'
         });
 
     } catch (error) {
-        console.error(`Unexpected error in generateAdvancedTranscript: ${error.message}`);
-        res.status(500).json({
-            success: false,
-            message: 'Internal server error during transcription'
-        });
+        return ai.fail(res, error);
     }
 };
 

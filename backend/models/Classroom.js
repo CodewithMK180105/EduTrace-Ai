@@ -11,4 +11,6 @@ const classroomSchema = new mongoose.Schema({
   isActive: { type: Boolean, default: true }
 }, { timestamps: true });
 
+classroomSchema.index({ students: 1 });
+
 module.exports = mongoose.model('Classroom', classroomSchema);

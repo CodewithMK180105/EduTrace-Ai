@@ -1,4 +1,4 @@
-require('dotenv').config();
+const { databaseUri } = require('./config/environment');
 const mongoose = require('mongoose');
 const StoreItem = require('./models/StoreItem');
 
@@ -11,7 +11,7 @@ const seedItems = [
 
 const seedDB = async () => {
   try {
-    await mongoose.connect(process.env.MONGODB_URI);
+    await mongoose.connect(databaseUri());
     console.log('MongoDB connected for seeding');
     
     await StoreItem.deleteMany();

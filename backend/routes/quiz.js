@@ -1,12 +1,13 @@
+const { quizAccess, openAttempt, completedAttempt } = require('../middleware/access');
 const express = require('express');
 const router = express.Router();
 const { protect } = require('../middleware/auth');
 const { startQuizAttempt, submitQuizAttempt, getQuizResults, downloadQuizPDF, generateQuizImagePDF } = require('../controllers/quiz');
 
-router.post('/:quizId/start', protect, startQuizAttempt);
-router.post('/:quizId/submit', protect, submitQuizAttempt);
-router.get('/:quizId/results/:attemptId', protect, getQuizResults);
-router.get('/:quizId/download/:attemptId', protect, downloadQuizPDF);
-router.post('/:quizId/report-pdf/:attemptId', protect, generateQuizImagePDF);
+router.post('/:quizId/start', protect, quizAccess, startQuizAttempt);
+router.post('/:quizId/submit', protect, quizAccess, openAttempt, submitQuizAttempt);
+router.get('/:quizId/results/:attemptId', protect, quizAccess, completedAttempt, getQuizResults);
+router.get('/:quizId/download/:attemptId', protect, quizAccess, completedAttempt, downloadQuizPDF);
+router.post('/:quizId/report-pdf/:attemptId', protect, quizAccess, completedAttempt, generateQuizImagePDF);
 
 module.exports = router;

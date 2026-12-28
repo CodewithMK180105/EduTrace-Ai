@@ -59,7 +59,7 @@ export default function TestPage() {
             });
 
             // Extract questions from the response payload
-            // Some n8n webhooks return an array directly, or { questions: [...] }
+            // Legacy quiz responses may contain an array directly, or { questions: [...] }
             let data = response.data;
             let extractedQuestions = [];
 

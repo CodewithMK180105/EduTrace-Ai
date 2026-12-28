@@ -21,6 +21,7 @@ const quizSchema = new mongoose.Schema({
       sourceTimestamp: {
         startTime: Number,
         endTime: Number,
+        pageNumber: Number,
         transcriptExcerpt: String
       },
       exacttimestamp: String,
@@ -38,6 +39,7 @@ const quizSchema = new mongoose.Schema({
       sourceTimestamp: {
         startTime: Number,
         endTime: Number,
+        pageNumber: Number,
         transcriptExcerpt: String
       },
       maxMarks: { type: Number, default: 5 },
@@ -47,5 +49,7 @@ const quizSchema = new mongoose.Schema({
   totalMCQs: { type: Number, default: 0 },
   totalSAQs: { type: Number, default: 0 }
 }, { timestamps: true });
+
+quizSchema.index({ videoId: 1, createdBy: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Quiz', quizSchema);

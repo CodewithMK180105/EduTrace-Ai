@@ -10,9 +10,7 @@ const mongoose = require('mongoose');
 exports.startQuizAttempt = async (req, res) => {
   try {
     const { quizId } = req.params;
-    const quiz = await Quiz.findById(quizId);
-    
-    if (!quiz) return res.status(404).json({ success: false, message: 'Quiz not found' });
+    const quiz = req.quiz;
 
     // Check if user already has a completed attempt for this quiz
     const existingCompleted = await QuizAttempt.findOne({
@@ -53,6 +51,7 @@ exports.startQuizAttempt = async (req, res) => {
     });
     safeQuiz.shortAnswerQuestions.forEach(q => {
       delete q.expectedAnswer;
+      delete q.keywords;
     });
 
     res.status(200).json({
@@ -74,22 +73,8 @@ exports.startQuizAttempt = async (req, res) => {
 // @access  Private
 exports.submitQuizAttempt = async (req, res) => {
   try {
-    const { quizId } = req.params;
-    const { attemptId, mcqAnswers, saqAnswers } = req.body;
-    console.log(`[Quiz Submission] Submitting attempt: ${attemptId} for quiz: ${quizId}`);
-    console.log(`[Quiz Submission] Answers received:`, mcqAnswers);
-
-    const quiz = await Quiz.findById(quizId);
-    if (!quiz) {
-      console.error(`[Quiz Submission] Quiz not found: ${quizId}`);
-      return res.status(404).json({ success: false, message: 'Quiz not found' });
-    }
-
-    const attempt = await QuizAttempt.findById(attemptId);
-    if (!attempt || attempt.status !== 'in-progress') {
-      console.warn(`[Quiz Submission] Invalid attempt: ${attemptId}, status: ${attempt?.status}`);
-      return res.status(400).json({ success: false, message: 'Invalid or already completed attempt' });
-    }
+    const { mcqAnswers, saqAnswers } = req.body;
+    const { quiz, attempt } = req;
 
     let correctCount = 0;
     let incorrectCount = 0;
@@ -195,16 +180,7 @@ exports.submitQuizAttempt = async (req, res) => {
 // @access  Private
 exports.getQuizResults = async (req, res) => {
   try {
-    const attempt = await QuizAttempt.findById(req.params.attemptId).lean();
-    if (!attempt) return res.status(404).json({ success: false, message: 'Attempt not found' });
-    
-    // Ensure the student owns the attempt or instructor owns classroom
-    if (attempt.studentId.toString() !== req.user.id) {
-       // Ideally check instructor role logic, bypassing for speed
-    }
-
-    const quiz = await Quiz.findById(attempt.quizId).lean();
-    if (!quiz) return res.status(404).json({ success: false, message: 'Quiz not found' });
+    const { quiz, attempt } = req;
 
     // Get video information
     const Video = require('../models/Video');
@@ -251,6 +227,7 @@ exports.getQuizResults = async (req, res) => {
         incorrectAnswers: detailedResults.filter(r => !r.isCorrect).length,
         detailedResults,
         videoId: video?._id,
+        sourceType: video?.sourceType,
         youtubeVideoId: video?.youtubeVideoId,
         youtubeUrl: video?.youtubeUrl
       } 
@@ -266,10 +243,7 @@ exports.getQuizResults = async (req, res) => {
 exports.downloadQuizPDF = async (req, res) => {
   try {
     const { attemptId } = req.params;
-    const attempt = await QuizAttempt.findById(attemptId).populate('quizId');
-    if (!attempt) return res.status(404).json({ success: false, message: 'Attempt not found' });
-
-    const quiz = attempt.quizId;
+    const { quiz, attempt } = req;
     const user = await User.findById(attempt.studentId);
 
     const doc = new PDFDocument({ margin: 50 });

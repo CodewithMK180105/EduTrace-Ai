@@ -1,11 +1,12 @@
 const mongoose = require('mongoose');
+const { databaseUri } = require('./environment');
 
 const connectDB = async () => {
   try {
-    const conn = await mongoose.connect(process.env.MONGODB_URI);
-    console.log(`MongoDB Connected: ${conn.connection.host}`);
+    await mongoose.connect(databaseUri(), { serverSelectionTimeoutMS: 10000 });
+    console.log('EduTrace database connected.');
   } catch (error) {
-    console.error(`Error connecting to MongoDB: ${error.message}`);
+    console.error('MongoDB connection failed. Check EDUTRACE_MONGODB_URI and the database process.', error.name);
     process.exit(1);
   }
 };

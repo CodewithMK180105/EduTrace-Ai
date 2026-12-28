@@ -1,3 +1,4 @@
+const { classMember, classOwner } = require('../middleware/access');
 const express = require('express');
 const router = express.Router();
 const { protect, instructorAuth } = require('../middleware/auth');
@@ -18,18 +19,18 @@ const {
 // Instructor routes
 router.post('/create', protect, instructorAuth, createClassroom);
 router.get('/instructor/my-classes', protect, instructorAuth, getInstructorClasses);
-router.post('/:classroomId/video', protect, instructorAuth, addVideoToClassroom);
-router.put('/:classroomId/video/:videoId/transcript', protect, instructorAuth, verifyTranscript);
-router.post('/:classroomId/generate-quiz', protect, instructorAuth, generateClassroomQuiz);
-router.put('/:classroomId/quiz/:quizId/publish', protect, instructorAuth, publishQuiz);
-router.get('/:classroomId/analytics', protect, instructorAuth, getClassroomAnalytics);
+router.post('/:classroomId/video', protect, instructorAuth, classOwner, addVideoToClassroom);
+router.put('/:classroomId/video/:videoId/transcript', protect, instructorAuth, classOwner, verifyTranscript);
+router.post('/:classroomId/generate-quiz', protect, instructorAuth, classOwner, generateClassroomQuiz);
+router.put('/:classroomId/quiz/:quizId/publish', protect, instructorAuth, classOwner, publishQuiz);
+router.get('/:classroomId/analytics', protect, instructorAuth, classOwner, getClassroomAnalytics);
 
 // Student routes
 router.post('/join', protect, joinClassroom);
 router.get('/student/my-classes', protect, getStudentClasses);
-router.get('/:classroomId/quizzes', protect, getClassroomQuizzes);
+router.get('/:classroomId/quizzes', protect, classMember, getClassroomQuizzes);
 
 // General route
-router.get('/:classroomId', protect, getClassroomById);
+router.get('/:classroomId', protect, classMember, getClassroomById);
 
 module.exports = router;
