@@ -9,6 +9,7 @@ const userSchema = new mongoose.Schema({
   avatar: { type: String },
   coins: { type: Number, default: 0, min: 0 },
   totalCoinsEarned: { type: Number, default: 0 },
+  assessmentLedger: { type: mongoose.Schema.Types.Mixed, select: false },
   quizzesTaken: { type: Number, default: 0 },
   averageScore: { type: Number, default: 0 },
   redeemedItems: [

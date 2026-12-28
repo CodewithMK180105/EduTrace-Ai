@@ -73,3 +73,23 @@ Live verification passed using the new account and a synthetic PDF. The storage 
 Express checks access on each request. Whole-source chat uses a revision and chunk count after indexing. A missing or stale index triggers one rebuild and retry. Selected content keeps its own revision. Only validated final answers enter history. A refresh bypasses summary cache reads.
 
 The in-process cache holds up to 256 entries for one hour. Offline jobs and cache entries are lost on restart. Chat can index on demand. Local disk storage requires explicit configuration to avoid silently changing where private files are stored.
+
+## D013 - Assessment generation and grading
+
+Use the approved Gemini configuration. Generate MCQs and written questions separately from the same authorized selection. Validate evidence indices, types, counts, distinct criteria and total marks. The learner never receives the private reference answer. Express scores MCQs and blanks locally. Gemini assesses nonblank written answers against each private rubric in half-mark increments. Reject missing, reordered or out-of-range grades. The server calculates the final percentage from total awarded marks divided by total possible marks.
+
+The first release offers English, Spanish, French, German and Portuguese. Assessment text and generated feedback follow the selected language. Source excerpts remain verbatim. The interface and report headings remain English.
+
+## D014 - Attempts, rewards and review
+
+Use one resumable attempt per quiz and learner. A unique sparse key leaves existing attempts intact. A server deadline governs timed work. Late submissions grade the previously saved draft. Submitting after the browser closes requires reopening the attempt. Publication freezes the time limit.
+
+Only one atomic in-progress to completed transition wins. A versioned user ledger applies the score and reward together. Opening results or restarting a completed quiz reconciles a missed update. Keep +3 per correct MCQ and -1 per missed MCQ with a zero balance floor. Add up to 3 coins per written response in proportion to its score, rounding the combined written bonus down. Instructor corrections update the average without a second reward or a retroactive coin change.
+
+Show uncertain classroom grades as provisional and prioritize them for the classroom owner. Save the instructor mark, reason, identity and time separately from the original rubric breakdown. Compare the latest instructor mark with the AI mark using the mean absolute difference as a percentage of each question's maximum. This measures disagreement among reviewed responses only. Personal work has no assigned instructor.
+
+## D015 - Playback and chat recovery
+
+Keep the player and transcript in the same row at widths of 640 CSS pixels and above. Only scroll the caption container on an active caption change. Short-circuit expired tokens at startup, with signature verification still enforced on the server. A failed database lookup returns 503 and does not invalidate stored credentials.
+
+On an explicit index or retrieval failure, Express ranks passages from the authorized selection using question terms and recent context. It sends at most 30,000 characters to the same authenticated Gemini workflow. This lexical fallback may miss synonyms. It never expands the selection or switches providers. Generation retries once on a transient HTTP status per draft. Log exception type and status without provider bodies or credentials. Keep failed questions editable and save only validated answers.

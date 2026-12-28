@@ -100,3 +100,15 @@ test('submissions and reports require the matching student, quiz and attempt sta
     });
   }
 });
+
+test('expired sessions return 401 without a lookup and database failures return 503', async t => {
+  const lookup = t.mock.method(User, 'findById', () => { throw new Error('unavailable'); });
+  const expired = jwt.sign({ id: student }, process.env.EDUTRACE_JWT_SECRET, { expiresIn: -10 });
+  const response = await fetch('http://127.0.0.1:' + server.address().port + classroomPath, {
+    headers: { Authorization: 'Bearer ' + expired }
+  });
+  assert.equal(response.status, 401);
+  assert.equal(lookup.mock.callCount(), 0);
+  assert.equal((await request(classroomPath, student)).status, 503);
+  assert.equal(lookup.mock.callCount(), 1);
+});

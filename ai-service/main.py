@@ -2,7 +2,7 @@ import os
 import logging
 import json
 from fastapi.responses import StreamingResponse
-from workflows import stream_chat
+from workflows import stream_chat, provider_status
 from asyncio import to_thread
 from retrieval import IndexRequest, IndexMiss, index_source, Search, Scope, NO_EVIDENCE, retrieve, remove
 import secrets
@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from documents import read_pdf
 
-from workflows import Chat, InvalidOutput, Quiz, Transcript, Unavailable, normalize, run
+from workflows import Written, Submission, grade, Chat, InvalidOutput, Quiz, Transcript, Unavailable, normalize, run
 
 
 load_dotenv(Path(__file__).with_name(".env"))
@@ -51,17 +51,17 @@ async def extract_pdf(request: Request):
         raise HTTPException(422, str(exc)) from None
 
 
-async def respond(data: Transcript):
-    if sum(len(s.text) for s in data.segments) > 500_000:
+async def respond(data: Transcript | Submission):
+    if isinstance(data, Transcript) and sum(len(s.text) for s in data.segments) > 500_000:
         raise HTTPException(413, "Transcript exceeds processing limit")
     try:
-        return await run(data)
+        return await grade(data) if isinstance(data, Submission) else await run(data)
     except InvalidOutput:
         raise HTTPException(502, "Invalid model response") from None
     except TimeoutError:
         raise HTTPException(504, "Model timed out") from None
-    except Unavailable:
-        raise HTTPException(503, "Model unavailable") from None
+    except Unavailable as exc:
+        raise HTTPException(exc.status, "Model unavailable") from None
 
 
 @app.post("/ai/summary/generate")
@@ -74,8 +74,8 @@ def prepare_source(data: IndexRequest):
     try:
         return index_source(data)
     except Exception as exc:
-        logging.getLogger("uvicorn.error").warning("Index failed: %s", type(exc).__name__)
-        raise HTTPException(503, "Index unavailable") from None
+        logging.getLogger("uvicorn.error").warning("Index failed: %s status=%s", type(exc).__name__, provider_status(exc))
+        raise HTTPException(503, "Index unavailable", headers={"X-Retrieval-Failed": "1"}) from None
 
 
 @app.post("/ai/chat")
@@ -85,8 +85,20 @@ async def chat(data: Search, stream: bool = False):
     except IndexMiss:
         raise HTTPException(409, "Source needs indexing") from None
     except Exception as exc:
-        logging.getLogger("uvicorn.error").warning("Retrieval failed: %s", type(exc).__name__)
-        raise HTTPException(503, "Lecture retrieval unavailable") from None
+        logging.getLogger("uvicorn.error").warning("Retrieval failed: %s status=%s", type(exc).__name__, provider_status(exc))
+        raise HTTPException(503, "Lecture retrieval unavailable", headers={"X-Retrieval-Failed": "1"}) from None
+    return await answer_from_segments(data, segments, stream)
+
+
+@app.post("/ai/chat/passages")
+async def chat_passages(data: Chat, stream: bool = False):
+    # Express selects these passages from the authorized material on retrieval failure.
+    if sum(len(s.text) for s in data.segments) > 32000:
+        raise HTTPException(413, "Passages exceed processing limit")
+    return await answer_from_segments(data, data.segments, stream)
+
+
+async def answer_from_segments(data, segments, stream):
     context = Chat(segments=segments, question=data.question, history=data.history) if segments else None
     if stream:
         async def events():
@@ -99,6 +111,8 @@ async def chat(data: Search, stream: bool = False):
                         if "result" in event:
                             return
                 yield json.dumps({"result": {"text": NO_EVIDENCE, "evidence": None}}) + "\n"
+            except Unavailable as exc:
+                yield json.dumps({"error": "Model unavailable", "status": exc.status}) + "\n"
             except Exception as exc:
                 logging.getLogger("uvicorn.error").warning("Chat stream failed: %s", type(exc).__name__)
                 yield '{"error":"Generation interrupted"}\n'
@@ -118,4 +132,14 @@ def remove_source(scope: Scope):
 
 @app.post("/ai/quiz/generate")
 async def quiz(data: Quiz):
+    return await respond(data)
+
+
+@app.post("/ai/quiz/written")
+async def written(data: Written):
+    return await respond(data)
+
+
+@app.post("/ai/quiz/grade")
+async def evaluate(data: Submission):
     return await respond(data)

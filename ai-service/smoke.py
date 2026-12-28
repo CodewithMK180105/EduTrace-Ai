@@ -16,6 +16,14 @@ from main import app
 
 
 async def fixture(schema, messages):
+    if schema is workflows.Prompts:
+        return schema(written=[dict(kind="short", question="How does a queue remove entries?",
+            expectedAnswer="FIFO removes the oldest first.", topic="Queues", source=0,
+            rubric=[dict(description="Names FIFO", marks=2), dict(description="Explains order", marks=3)])])
+    if schema is workflows.Grades:
+        return schema(grades=[dict(index=0, uncertain=True, revision="Explain arrival order.",
+            criteria=[dict(index=0, score=2, feedback="Names FIFO"),
+                      dict(index=1, score=0.5, feedback="Order is incomplete")])])
     if schema is workflows.Questions:
         return schema(mcqs=[{
             "question": "Which policy removes the oldest entry first?",
@@ -25,7 +33,7 @@ async def fixture(schema, messages):
     return schema(text="A queue follows FIFO.", source=0)
 
 
-async def smoke(live, documents=False, atlas=False):
+async def smoke(live, documents=False, atlas=False, assessment=False):
     root = Path(__file__).resolve().parent.parent
     os.environ.pop("QDRANT_URL", None)
     os.environ["QDRANT_PATH"] = ":memory:"
@@ -59,6 +67,10 @@ async def smoke(live, documents=False, atlas=False):
             env.pop("GEMINI_API_KEY", None)
             env["EDUTRACE_FILE_STORAGE"] = "local"
             env["EDUTRACE_REDIS_URL"] = os.getenv("EDUTRACE_TEST_REDIS_URL", "")
+            if assessment:
+                env["ASSESSMENT_ONLY"] = "1"
+            if not live:
+                env["ASSESSMENT_FIXTURE"] = "1"
             command = ["node", "scripts/checkSources.js", "--documents"] if documents else ["node", "scripts/smokeAI.js"]
             if atlas:
                 command = ["node", "scripts/checkAtlas.js"]
@@ -74,5 +86,6 @@ if __name__ == "__main__":
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--documents", action="store_true")
     parser.add_argument("--atlas", action="store_true", help="Test temporary accounts and documents against Atlas")
+    parser.add_argument("--assessment", action="store_true", help="Only run document assessment checks")
     args = parser.parse_args()
-    asyncio.run(smoke(args.live, args.documents, args.atlas))
+    asyncio.run(smoke(args.live, args.documents or args.assessment, args.atlas, args.assessment))

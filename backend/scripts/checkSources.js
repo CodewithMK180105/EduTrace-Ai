@@ -46,6 +46,8 @@ async function check() {
   process.env.EDUTRACE_JWT_SECRET = crypto.randomBytes(32).toString('hex');
   const app = express();
   app.use(express.json());
+  app.use('/quiz', require('../routes/quiz'));
+  app.use('/classroom', require('../routes/classroom'));
   app.use('/auth', require('../routes/auth'));
   app.use('/chat', require('../routes/chat'));
   app.use('/personal', require('../routes/personal'));
@@ -78,6 +80,7 @@ async function check() {
     assert.equal(result.sessions.length, 1);
     assert.equal(result.sessions[0]._id, history.id);
     assert.equal(result.sessions[0].messages[0].timestampRange, '00:01:00 - 00:01:05');
+    if (process.env.ASSESSMENT_FIXTURE) await require('./checkAssessment')(base, owner, peer, room, shared);
     await Classroom.updateOne({ _id: room.id }, { $set: { students: [] } });
     assert.equal((await request(shared, peer)).status, 404);
     assert.equal((await request(shared, peer, { question: 'Review?', sessionId: history.id })).status, 404);

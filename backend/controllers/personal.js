@@ -36,7 +36,7 @@ exports.getVideo = async (req, res) => {
 
     // Fetch quiz history for this video, including attempt status
     const quizzes = await Quiz.find({ videoId: video._id, createdBy: req.user.id })
-      .select('title createdAt difficulty totalMCQs isPublished')
+      .select('title createdAt difficulty totalMCQs totalSAQs isPublished')
       .sort({ createdAt: -1 })
       .lean();
 
@@ -123,26 +123,23 @@ exports.submitVideo = async (req, res) => {
 
 exports.generateQuiz = async (req, res) => {
   try {
-    const { videoId, numMCQs = 10, difficulty = 'medium' } = req.body;
+    const { videoId } = req.body;
 
     const video = await personalVideo(videoId, req.user.id);
     if (!video) return res.status(404).json({ success: false, message: 'Video not found' });
 
     const selected = select(video, req.body.selection);
-    const mcqs = await ai.generateQuiz(selected, numMCQs, difficulty);
+    const assessment = await require('../services/assessment').build(selected, req.body);
     const quiz = await Quiz.create({
       title: `${video.title} Quiz`,
       videoId: video._id,
       createdBy: req.user.id,
       mode: 'personal',
-      difficulty,
-      isPublished: true,
-      mcqs: mcqs,
-      totalMCQs: mcqs.length,
-      totalSAQs: 0
+      ...assessment,
+      isPublished: true
     });
 
-    res.status(200).json({ success: true, quiz: { _id: quiz._id, title: quiz.title, totalMCQs: quiz.totalMCQs } });
+    res.status(200).json({ success: true, quiz: { _id: quiz._id, title: quiz.title, totalMCQs: quiz.totalMCQs, totalSAQs: quiz.totalSAQs } });
   } catch (error) {
     console.error(`[Personal Quiz] Error: ${error.message}`);
     return ai.fail(res, error);

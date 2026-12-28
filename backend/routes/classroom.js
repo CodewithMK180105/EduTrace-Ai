@@ -25,6 +25,10 @@ router.post('/:classroomId/generate-quiz', protect, instructorAuth, classOwner, 
 router.put('/:classroomId/quiz/:quizId/publish', protect, instructorAuth, classOwner, publishQuiz);
 router.get('/:classroomId/analytics', protect, instructorAuth, classOwner, getClassroomAnalytics);
 
+const reviews = require('../controllers/reviews');
+router.get('/:classroomId/reviews', protect, instructorAuth, classOwner, reviews.list);
+router.put('/:classroomId/reviews/:attemptId/:questionId', protect, instructorAuth, classOwner, reviews.update);
+
 // Student routes
 router.post('/join', protect, joinClassroom);
 router.get('/student/my-classes', protect, getStudentClasses);

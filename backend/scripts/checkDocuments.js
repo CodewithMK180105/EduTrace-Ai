@@ -74,31 +74,59 @@ module.exports = async (server, owner, peer) => {
   assert.equal(video.pageCount, 2);
   console.log('PDF parsing, OCR notice, chapters and private file access passed');
   const selection = { pages: [2] };
+  let sessionId;
   const payload = { videoId: id, selection };
-  const { summary } = await json('/personal/generate-summary', payload);
-  assert.equal(summary.summaryCitation.pageNumber, 2);
-  assert.ok(!summary.summaryCitation.evidence.includes('orange'));
-  const question = 'What rule does a queue use?';
-  const chat = '/chat/' + id;
-  const { sessionId, response } = await json(chat, { question, selection });
-  await checkCache(true);
-  assert.equal(response.evidence[0].pageNumber, 2);
-  assert.equal((await request(chat, { sessionId, question, selection: { pages: [1] } })).status, 404);
-  assert.equal((await json(chat + '/history')).sessions.length, 0);
-  assert.equal((await json(chat + '/history', { selection })).sessions.length, 1);
-  const { quiz } = await json('/personal/generate-quiz', { ...payload, numMCQs: 1 });
+  if (!process.env.ASSESSMENT_ONLY) {
+    const { summary } = await json('/personal/generate-summary', payload);
+    assert.equal(summary.summaryCitation.pageNumber, 2);
+    assert.ok(!summary.summaryCitation.evidence.includes('orange'));
+    const question = 'What rule does a queue use?';
+    const chat = '/chat/' + id;
+    const { sessionId: created, response } = await json(chat, { question, selection });
+    sessionId = created;
+    await checkCache(true);
+    assert.equal(response.evidence[0].pageNumber, 2);
+    assert.equal((await request(chat, { sessionId, question, selection: { pages: [1] } })).status, 404);
+    assert.equal((await json(chat + '/history')).sessions.length, 0);
+    assert.equal((await json(chat + '/history', { selection })).sessions.length, 1);
+  }
+  const { quiz } = await json('/personal/generate-quiz', { ...payload, numMCQs: 1, short: 1 });
+  const base = '/quiz/' + quiz._id;
+  const { attempt } = await json(base + '/start', {});
+  const [q] = attempt.quiz.shortAnswerQuestions;
+  assert.ok(q && !q.expectedAnswer && !q.rubric && !q.sourceTimestamp);
+  const stored = await Quiz.findById(quiz._id);
+  assert.equal(stored.shortAnswerQuestions[0].sourceTimestamp.pageNumber, 2);
+  const submission = { attemptId: attempt.attemptId,
+    mcqAnswers: [{ questionId: stored.mcqs[0].id, selectedAnswer: stored.mcqs[0].correctAnswer }],
+    saqAnswers: [{ questionId: q._id, answer: 'FIFO', score: 5 }] };
+  const User = require('../models/User');
+  const before = await User.findById(owner.id);
+  const { result } = await json(base + '/submit', submission);
+  if (process.env.ASSESSMENT_FIXTURE) assert.equal(result.totalScore, 58);
+  assert.equal((await request(base + '/submit', submission)).status, 404);
+  const reports = await Promise.all([1,2].map(() => json(base + '/results/' + attempt.attemptId)));
+  assert.ok(reports[0].results.written[0].criteria.length >= 2);
+  const after = await User.findById(owner.id);
+  assert.equal(after.quizzesTaken, before.quizzesTaken + 1);
+  assert.equal(after.coins, before.coins + result.coinsEarned);
+  const report = await request(base + '/download/' + attempt.attemptId);
+  assert.equal(Buffer.from(await report.arrayBuffer()).subarray(0,4).toString(), '%PDF');
+  console.log('Mixed assessment, private rubric, grading, retry accounting and PDF report passed');
   assert.equal((await Quiz.findById(quiz._id)).mcqs[0].sourceTimestamp.pageNumber, 2);
-  const highlighted = await json('/personal/generate-summary', {
-    videoId: id, selection: { pages: [2], passage: 'A queue uses FIFO.' }
-  });
-  assert.equal(highlighted.summary.summaryCitation.evidence, 'A queue uses FIFO.');
-  console.log('PDF summary, chat isolation, quiz citations and passage selection passed');
+  if (!process.env.ASSESSMENT_ONLY) {
+    const highlighted = await json('/personal/generate-summary', {
+      videoId: id, selection: { pages: [2], passage: 'A queue uses FIFO.' }
+    });
+    assert.equal(highlighted.summary.summaryCitation.evidence, 'A queue uses FIFO.');
+    console.log('PDF summary, chat isolation, quiz citations and passage selection passed');
+  }
   const deleted = await request(details, undefined, owner, 'DELETE');
   assert.equal(deleted.status, 200);
   await checkCache(false);
   assert.equal(await Video.findById(id), null);
   assert.equal(await Source.findById(id), null);
   assert.equal(await Quiz.findById(quiz._id), null);
-  assert.equal(await Chat.findById(sessionId), null);
+  if (sessionId) assert.equal(await Chat.findById(sessionId), null);
   console.log('File, metadata, quiz and session cleanup passed');
 };

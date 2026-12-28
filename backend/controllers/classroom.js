@@ -1,4 +1,6 @@
-const studentQuizFields = '-mcqs.correctAnswer -mcqs.explanation -shortAnswerQuestions.expectedAnswer -shortAnswerQuestions.keywords';
+const studentQuizFields = '-mcqs -shortAnswerQuestions';
+const { select } = require('../services/selection');
+const { build } = require('../services/assessment');
 const Classroom = require('../models/Classroom');
 const Video = require('../models/Video');
 const Quiz = require('../models/Quiz');
@@ -179,7 +181,7 @@ exports.verifyTranscript = async (req, res) => {
 // @access  Private/Instructor
 exports.generateClassroomQuiz = async (req, res) => {
   try {
-    const { videoId, numMCQs = 10, difficulty = 'medium' } = req.body;
+    const { videoId } = req.body;
     const { classroomId } = req.params;
 
     if (typeof videoId !== 'string' || !/^[a-f\d]{24}$/i.test(videoId)) {
@@ -188,9 +190,9 @@ exports.generateClassroomQuiz = async (req, res) => {
     const video = await Video.findOne({ _id: videoId, classroomId: req.classroom._id });
     if (!video) return res.status(404).json({ success: false, message: 'Video not found' });
 
-    const mcqs = await ai.generateQuiz(video, numMCQs, difficulty);
+    const assessment = await build(select(video, req.body.selection), req.body);
     const quiz = await Quiz.create({
-      title: video.title + ' Quiz', difficulty, mcqs, totalMCQs: mcqs.length,
+      title: video.title + ' Quiz', ...assessment,
       videoId: video._id,
       classroomId,
       createdBy: req.user.id,
@@ -219,9 +221,14 @@ exports.publishQuiz = async (req, res) => {
     const quiz = await Quiz.findOne({ _id: quizId, classroomId: req.classroom._id });
     if (!quiz) return res.status(404).json({ success: false, message: 'Quiz not found' });
 
+    if (quiz.isPublished) return res.status(409).json({ message: 'Already published.' });
     quiz.isPublished = true;
     quiz.publishedAt = new Date();
-    if (timeLimit) quiz.timeLimit = timeLimit;
+    if (timeLimit !== undefined) {
+      if (!Number.isInteger(timeLimit) || timeLimit < (quiz.format === 'exam' ? 1 : 0) || timeLimit > 180)
+        return res.status(400).json({ message: 'Invalid duration.' });
+      quiz.timeLimit = timeLimit;
+    }
 
     await quiz.save();
     res.status(200).json({ success: true, quiz });

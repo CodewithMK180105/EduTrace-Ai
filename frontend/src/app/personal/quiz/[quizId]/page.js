@@ -3,225 +3,129 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import api from '@/lib/api';
-import { Clock, CheckCircle, AlertTriangle } from 'lucide-react';
+import s from '../../study.module.css';
 
-const QUIZ_TIME_LIMIT = 60; // seconds
-
-const extractStartTime = (timestamp) => {
-  if (!timestamp) return '';
-  
-  // Handle range format "MM:SS-MM:SS" or "H:MM:SS-H:MM:SS"
-  if (timestamp.includes('-')) {
-    return timestamp.split('-')[0].trim();
-  }
-  
-  // Handle single timestamp format
-  return timestamp;
-};
+function payload(attempt, answers) {
+  const rows = (questions, key) => questions.filter(q => answers[q._id])
+    .map(q => ({ questionId: q._id, [key]: answers[q._id] }));
+  return { attemptId: attempt.attemptId, mcqAnswers: rows(attempt.quiz.mcqs, 'selectedAnswer'),
+    saqAnswers: rows(attempt.quiz.shortAnswerQuestions, 'answer') };
+}
 
 export default function QuizTakingPage() {
   const { quizId } = useParams();
   const router = useRouter();
-  const [quiz, setQuiz] = useState(null);
-  const [attemptId, setAttemptId] = useState(null);
-  const [currentIdx, setCurrentIdx] = useState(0);
+  const base = '/quiz/' + quizId;
+  const [attempt, setAttempt] = useState(null);
   const [answers, setAnswers] = useState({});
-  const [submitting, setSubmitting] = useState(false);
+  const [index, setIndex] = useState(0);
+  const [remaining, setRemaining] = useState(null);
   const [error, setError] = useState('');
-  const [timeLeft, setTimeLeft] = useState(QUIZ_TIME_LIMIT);
-  const timerRef = useRef(null);
-  const hasAutoSubmitted = useRef(false);
+  const [saving, setSaving] = useState('');
+  const [busy, setBusy] = useState(false);
+  const locked = useRef(false);
+  const latest = useRef({});
+  const saves = useRef(Promise.resolve());
 
-  // Submit handler extracted so timer can call it
-  const doSubmit = useCallback(async (currentAnswers, currentAttemptId) => {
-    if (submitting || hasAutoSubmitted.current) return;
-    hasAutoSubmitted.current = true;
-    setSubmitting(true);
-    const mcqAnswers = Object.keys(currentAnswers).map(qId => ({
-      questionId: qId,
-      selectedAnswer: currentAnswers[qId]
-    }));
+  useEffect(() => {
+    let active = true;
+    api.post(base + '/start', {}).then(({ data }) => {
+      if (!active) return;
+      if (data.alreadyCompleted) return router.replace('/personal' + base + '/results?attemptId=' + data.attemptId);
+      const a = data.attempt;
+      const restored = {};
+      for (const row of a.draft?.mcqAnswers || []) restored[row.questionId] = row.selectedAnswer;
+      for (const row of a.draft?.saqAnswers || []) restored[row.questionId] = row.answer;
+      latest.current = restored;
+      setAnswers(restored);
+      setAttempt({ ...a, end: a.deadline ? Date.now() + Date.parse(a.deadline) - Date.parse(a.serverTime) : null });
+    }).catch(() => setError('Unable to start this assessment.'));
+    return () => { active = false; };
+  }, [base, router]);
 
+  const submit = useCallback(async () => {
+    if (!attempt || locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setError('');
     try {
-      const res = await api.post(`/quiz/${quizId}/submit`, { attemptId: currentAttemptId, mcqAnswers, saqAnswers: [] });
-      if (res.data.success) {
-        router.push(`/personal/quiz/${quizId}/results?attemptId=${currentAttemptId}`);
-      }
+      await saves.current;
+      await api.post(base + '/submit', payload(attempt, latest.current));
+      router.replace('/personal' + base + '/results?attemptId=' + attempt.attemptId);
     } catch (err) {
-      console.error(err);
-      setError('Failed to submit quiz');
-      setSubmitting(false);
-      hasAutoSubmitted.current = false;
+      locked.current = false;
+      setBusy(false);
+      setError(err.response?.data?.message || 'Submission failed. Retry or reload to check for a saved result.');
     }
-  }, [quizId, router, submitting]);
+  }, [attempt, base, router]);
 
   useEffect(() => {
-    const startQuiz = async () => {
+    if (!attempt?.end) return;
+    function tick() {
+      const left = Math.max(0, Math.ceil((attempt.end - Date.now()) / 1000));
+      setRemaining(left);
+      if (!left) { clearInterval(timer); submit(); }
+    }
+    const timer = setInterval(tick, 500);
+    tick();
+    return () => clearInterval(timer);
+  }, [attempt, submit]);
+
+  function change(value) {
+    const next = { ...latest.current, [q._id]: value };
+    setAnswers(next);
+    latest.current = next;
+    setSaving('Saving…');
+    saves.current = saves.current.then(async () => {
+      if (latest.current !== next) return;
       try {
-        const res = await api.post(`/quiz/${quizId}/start`);
-        if (res.data.success) {
-          // Check if already completed
-          if (res.data.alreadyCompleted) {
-            router.replace(`/personal/quiz/${quizId}/results?attemptId=${res.data.attemptId}`);
-            return;
-          }
-          setQuiz(res.data.attempt.quiz);
-          setAttemptId(res.data.attempt.attemptId);
-        }
-      } catch (err) {
-        console.error(err);
-        setError('Failed to load quiz');
-      }
-    };
-    startQuiz();
-  }, [quizId, router]);
+        await api.put(base + '/draft', payload(attempt, next));
+        if (latest.current === next) setSaving('Saved');
+      } catch { setSaving('Draft not saved. Check connection.'); }
+    });
+  }
 
-  // Timer countdown
-  useEffect(() => {
-    if (!quiz || !attemptId) return;
-
-    timerRef.current = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          clearInterval(timerRef.current);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timerRef.current);
-  }, [quiz, attemptId]);
-
-  // Auto-submit when timer hits 0
-  useEffect(() => {
-    if (timeLeft === 0 && attemptId && !hasAutoSubmitted.current) {
-      doSubmit(answers, attemptId);
-    }
-  }, [timeLeft, attemptId, answers, doSubmit]);
-
-  const currentQ = quiz?.mcqs[currentIdx];
-
-  const handleSelect = (questionId, label) => {
-    setAnswers({ ...answers, [questionId]: label });
-  };
-
-  const handleSubmit = () => {
-    clearInterval(timerRef.current);
-    doSubmit(answers, attemptId);
-  };
-
-  const formatTimer = (s) => {
-    const mins = Math.floor(s / 60).toString().padStart(2, '0');
-    const secs = (s % 60).toString().padStart(2, '0');
-    return `${mins}:${secs}`;
-  };
-
-  if (error) return <div style={{ textAlign: 'center', marginTop: '4rem', color: 'var(--danger)' }}>{error}</div>;
-  if (!quiz || !currentQ) return <div style={{ textAlign: 'center', marginTop: '4rem' }}>{quiz && !currentQ ? 'No questions found in this quiz.' : 'Loading Quiz...'}</div>;
-
-  const isLowTime = timeLeft <= 15;
-
-  return (
-    <div className="animate-fade-in" style={{ maxWidth: '800px', margin: '0 auto' }}>
-      
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', paddingBottom: '1rem', borderBottom: '1px solid var(--border-color)' }}>
-        <div>
-          <h1 style={{ fontSize: '1.5rem', marginBottom: '0.25rem' }}>{quiz.title}</h1>
-          <p style={{ color: 'var(--text-secondary)' }}>Question {currentIdx + 1} of {quiz.mcqs.length}</p>
-        </div>
-        <div 
-          className={`badge ${isLowTime ? 'badge-red' : 'badge-yellow'}`} 
-          style={{ 
-            display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', fontSize: '1.1rem', fontWeight: 'bold',
-            animation: isLowTime ? 'pulse 1s infinite' : 'none'
-          }}
-        >
-          <Clock size={18} /> {formatTimer(timeLeft)}
-        </div>
+  if (!attempt) return <p>{error || 'Opening assessment…'}</p>;
+  const { quiz } = attempt;
+  const questions = [...quiz.mcqs, ...quiz.shortAnswerQuestions];
+  const q = questions[index];
+  const answered = questions.filter(item => answers[item._id]?.trim()).length;
+  const disabled = busy || remaining === 0;
+  return <main className={s.library}>
+    <section className={'glass-panel ' + s.block}>
+      <small>{quiz.format.toUpperCase()} · {quiz.difficulty} · {quiz.language}</small>
+      <h2>{quiz.title}</h2>
+      <div className={s.row}>
+        <strong>{answered} of {questions.length} answered</strong>
+        {remaining !== null && <strong role="timer">{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')} left</strong>}
+        <small>{saving}</small>
       </div>
-
-      {/* Progress bar */}
-      <div style={{ width: '100%', height: '4px', background: 'var(--bg-tertiary)', borderRadius: '2px', marginBottom: '1.5rem', overflow: 'hidden' }}>
-        <div style={{ 
-          width: `${(timeLeft / QUIZ_TIME_LIMIT) * 100}%`, 
-          height: '100%', 
-          background: isLowTime ? 'var(--danger)' : 'var(--accent-primary)', 
-          borderRadius: '2px',
-          transition: 'width 1s linear'
-        }} />
+      <progress style={{width:'100%'}} value={answered} max={questions.length}/>
+      {attempt.end && <small>At expiry only answers saved on the server count.</small>}
+      <div className={s.row}>{questions.map((item, i) =>
+        <button key={item._id} onClick={() => setIndex(i)} aria-current={index === i ? 'step' : undefined}
+          className={'btn ' + (index === i ? 'btn-primary' : 'btn-secondary')}>{i+1}{answers[item._id]?.trim() ? ' ✓' : ''}</button>)}</div>
+    </section>
+    <section className={'glass-panel ' + s.block}>
+      <small>{q.kind || 'Multiple choice'} · {q.maxMarks || quiz.mcqMarks} marks</small>
+      <h3 id="prompt">{index + 1}. {q.question}</h3>
+      {q.kind ? <textarea aria-labelledby="prompt" rows={q.kind === 'short' ? 5 : 10} disabled={disabled}
+        maxLength={5000} value={answers[q._id] || ''} onChange={e => change(e.target.value)}
+        style={{padding:16, background:'var(--bg-secondary)',color:'inherit', borderRadius:10,font:'inherit'}}
+        placeholder="Explain your reasoning in your own words."/> :
+        q.options.map(o => <label className={s.row} key={o.label} style={{padding:14, border:'1px solid var(--border-color)',borderRadius:10,cursor:'pointer'}}>
+          <input type="radio" name={q._id} checked={answers[q._id] === o.label} disabled={disabled} onChange={() => change(o.label)}/>
+          {o.label}. {o.text}</label>)}
+      {quiz.format === 'practice' && q.sourceTimestamp?.transcriptExcerpt &&
+        <details><summary>Source hint</summary>{q.sourceTimestamp.transcriptExcerpt}</details>}
+      <div className={s.row}>
+        <button className="btn btn-secondary" disabled={!index} onClick={() => setIndex(index-1)}>Previous</button>
+        {index + 1 < questions.length && <button className="btn btn-primary" onClick={() => setIndex(index+1)}>Next</button>}
+        <button className="btn btn-primary" disabled={busy} onClick={() => {
+          if (remaining === 0 || window.confirm('Submit for grading? ' + (questions.length - answered) + ' unanswered.')) submit();
+        }}>{busy ? 'Grading…' : 'Submit assessment'}</button>
       </div>
-
-      {/* Question Card */}
-      <div className="glass-card" style={{ padding: '2.5rem 2rem', marginBottom: '2rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem' }}>
-           <h2 style={{ fontSize: '1.25rem', lineHeight: 1.5 }}>{currentQ.question}</h2>
-           {currentQ.sourceTimestamp?.pageNumber && <small>Source · page {currentQ.sourceTimestamp.pageNumber}</small>}
-           {currentQ.exacttimestamp && (
-             <div className="badge badge-blue" style={{ cursor: 'pointer', whiteSpace: 'nowrap' }} title="Play video at this embedded timestamp">
-                📎 Source {extractStartTime(currentQ.exacttimestamp)}
-             </div>
-           )}
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          {currentQ.options.map((opt) => {
-            const isSelected = answers[currentQ._id] === opt.label;
-            return (
-              <div 
-                key={opt.label}
-                onClick={() => handleSelect(currentQ._id, opt.label)}
-                style={{
-                  padding: '1rem',
-                  borderRadius: 'var(--radius-md)',
-                  border: isSelected ? '2px solid var(--accent-primary)' : '1px solid var(--border-color)',
-                  background: isSelected ? 'rgba(99, 102, 241, 0.1)' : 'var(--bg-tertiary)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '1rem',
-                  transition: 'all 0.2s'
-                }}
-              >
-                <div style={{ 
-                  width: '32px', height: '32px', borderRadius: '50%', 
-                  background: isSelected ? 'var(--accent-primary)' : 'rgba(255, 255, 255, 0.1)', 
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold'
-                }}>
-                  {opt.label}
-                </div>
-                <span style={{ fontSize: '1.05rem' }}>{opt.text}</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Navigation Controls */}
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-        <button 
-          className="btn btn-secondary" 
-          onClick={() => setCurrentIdx(prev => Math.max(0, prev - 1))}
-          disabled={currentIdx === 0}
-        >
-          Previous
-        </button>
-        
-        {currentIdx === quiz.mcqs.length - 1 ? (
-          <button className="btn btn-primary" onClick={handleSubmit} disabled={submitting}>
-            {submitting ? 'Calculating Score...' : 'Submit Quiz'}
-          </button>
-        ) : (
-          <button 
-            className="btn btn-primary" 
-            onClick={() => setCurrentIdx(prev => Math.min(quiz.mcqs.length - 1, prev + 1))}
-          >
-            Next Question
-          </button>
-        )}
-      </div>
-      
-    </div>
-  );
+      {error && <p role="alert">{error}</p>}
+    </section>
+  </main>;
 }

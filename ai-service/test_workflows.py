@@ -94,3 +94,67 @@ def test_exhaustion_and_timeout(client, monkeypatch):
     monkeypatch.setattr(w, "generate", timeout)
     assert client.post("/ai/chat", json=dict(source, scope=scope, question="What?")).status_code == 504
     assert client.post("/ai/quiz/generate", json=dict(source, count=0)).status_code == 422
+
+
+@pytest.mark.parametrize("invalid", [2.5, 0.25])
+def test_invalid_marks_never_reach_learner(client, monkeypatch, invalid):
+    calls = []
+
+    async def draft(schema, messages):
+        calls.append(messages)
+        return schema(grades=[dict(index=0, uncertain=True, revision="Review FIFO",
+            criteria=[dict(index=0, score=invalid, feedback="Name"),
+                      dict(index=1, score=1, feedback="Order")])])
+
+    monkeypatch.setattr(w, "generate", draft)
+    response = dict(question="Which policy?", expectedAnswer="FIFO", evidence="FIFO",
+                    answer="Queue", rubric=[dict(description="Name", marks=2),
+                                            dict(description="Order", marks=3)])
+    result = client.post("/ai/quiz/grade", json=dict(responses=[response], language="English"))
+    assert result.status_code == 502
+    assert len(calls) == 2
+
+
+def test_wrong_rubric_total_retried(client, monkeypatch):
+    calls = []
+
+    async def draft(schema, messages):
+        calls.append(messages)
+        return schema(written=[dict(kind="long", question="Explain FIFO", source=0,
+            expectedAnswer="First in, first out", topic="Queues",
+            rubric=[dict(description="Name", marks=2), dict(description="Explain", marks=1+len(calls))])])
+
+    monkeypatch.setattr(w, "generate", draft)
+    result = client.post("/ai/quiz/written", json=dict(source, kinds=["long"], marks=5, difficulty="hard"))
+    assert result.status_code == 200
+    assert len(calls) == 2
+    assert result.json()["written"][0]["evidence"]["startTime"] == 12
+
+
+def test_chat_passages_retry_and_stream_limit(client, monkeypatch):
+    calls = []
+
+    class Busy(Exception):
+        code = 429
+
+    async def fail(*args):
+        calls.append(1)
+        raise Busy("private provider message")
+
+    async def no_wait(delay):
+        assert delay > 0
+
+    monkeypatch.setattr(w, "incremental", fail)
+    monkeypatch.setattr(w.asyncio, "sleep", no_wait)
+    result = client.post("/ai/chat/passages?stream=true", json=dict(source, question="FIFO?"))
+    assert len(calls) == 2
+    assert result.json() == {"error": "Model unavailable", "status": 429}
+
+
+def test_retrieval_failure_is_distinct_from_generation(client, monkeypatch):
+    def fail(data):
+        raise RuntimeError("sensitive data")
+    monkeypatch.setattr(main, "retrieve", fail)
+    result = client.post("/ai/chat", json=dict(source, scope=scope, question="FIFO?"))
+    assert result.status_code == 503 and result.headers["x-retrieval-failed"] == "1"
+    assert "sensitive" not in result.text

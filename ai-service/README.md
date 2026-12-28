@@ -79,3 +79,11 @@ Run ai-service/.venv/Scripts/python.exe ai-service/smoke.py --documents from the
 POST /ai/sources/index accepts the authorized source and returns a revision and chunk count. POST /ai/chat accepts these in reference alongside sourceId, access, question and history. HTTP 409 requests reindexing. Express retries once. Use `/ai/chat?stream=true` for FastAPI or send `Accept: application/x-ndjson` to Express for streaming previews. Only the final validated answer is suitable for persistence.
 
 Run benchmark.py with the service virtual environment for the offline comparison in [PHASE.md](../PHASE.md).
+
+## Phase 4 assessment API
+
+Authenticated POST /ai/quiz/generate accepts count, segments, difficulty, language and bloom. POST /ai/quiz/written accepts segments, ordered kinds, marks per question, difficulty, language and bloom. Both provide source-derived evidence. Written items include private expectedAnswer and rubric fields.
+
+POST /ai/quiz/grade accepts language and nonblank responses with question, expectedAnswer, evidence, rubric and answer. Each grade returns zero-based criterion indices, scores, feedback, uncertainty and a revision suggestion. Invalid model marks retry once before HTTP 502. Express handles ownership, timers, blank answers, totals and rewards.
+
+Use `check_assessment.py` for opt-in live Gemini generation and grading on synthetic examples. Use `smoke.py --assessment --live` for the mixed PDF path with disposable MongoDB. Both can incur Gemini charges.

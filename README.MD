@@ -1,5 +1,13 @@
 # 🎓 EduTrace AI - Elevating Learning with AI Precision
 
+## Phase 4 assessments
+
+Open a PDF or video in Personal Learning, select the relevant material, then open Quiz. Set any question count to zero to omit that type. Use up to 25 questions with at most 10 written. Choose 1–10 marks per MCQ and 2–20 per written response. Practice supports unlimited time. Exams require a timer. Wait for the saved indicator before leaving a timed assessment.
+
+In a classroom, instructors can create a draft from a lecture, publish it and review written responses under Course Materials. Students open published assessments from the classroom. Results include section marks, topic accuracy, citations, feedback and a PDF download.
+
+See [assessment verification](PROJECT_CONTEXT.md#phase-4-assessments) and [grading decisions](DECISIONS.md#d013---assessment-generation-and-grading). No new provider credentials are needed.
+
 ## Phase 3.5 local setup
 
 Install backend dependencies with `npm.cmd --prefix backend ci`. Start Redis with `docker compose up -d redis`. Set `EDUTRACE_REDIS_URL=redis://127.0.0.1:6379` in the ignored `backend/.env.local`. Without Redis the backend uses process-local jobs and caching. Restart the backend after changing settings.

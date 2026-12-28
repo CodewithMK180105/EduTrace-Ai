@@ -7,37 +7,44 @@ import { useRouter } from 'next/navigation';
 
 const AuthContext = createContext({});
 
+// Expiry is a startup shortcut only. The server always verifies the signature.
+function expired(token) {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { exp } = JSON.parse(atob(payload));
+    return Number.isFinite(exp) && exp * 1000 <= Date.now();
+  } catch { return true; }
+}
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
   useEffect(() => {
-    const checkUserLoggedIn = async () => {
-      // Check both cookie and localStorage for robustness
-      const token = Cookies.get('token') || localStorage.getItem('accessToken');
-
-      if (token) {
-        // Ensure both are in sync
-        if (!Cookies.get('token')) Cookies.set('token', token, { expires: 7, path: '/' });
-        if (!localStorage.getItem('accessToken')) localStorage.setItem('accessToken', token);
-
-        try {
-          const res = await api.get('/auth/me');
-          if (res.data.success) {
-            setUser(res.data.user);
-          } else {
-            handleClearAuth();
-          }
-        } catch (error) {
-          console.error("Auth check failed:", error);
-          handleClearAuth();
-        }
-      }
+    const token = Cookies.get('token') || localStorage.getItem('accessToken');
+    if (!token || expired(token)) {
+      if (token) handleClearAuth();
       setLoading(false);
-    };
-
-    checkUserLoggedIn();
+      return;
+    }
+    const controller = new AbortController();
+    const current = () => !controller.signal.aborted &&
+      (Cookies.get('token') || localStorage.getItem('accessToken')) === token;
+    api.get('/auth/me', { signal: controller.signal }).then(({ data }) => {
+      if (!current()) return;
+      if (!data.success) return handleClearAuth();
+      if (!Cookies.get('token')) Cookies.set('token', token, { expires: 7, path: '/' });
+      localStorage.setItem('accessToken', token);
+      setUser(data.user);
+    }).catch(error => {
+      if (!current()) return;
+      if (error.response?.status === 401) handleClearAuth();
+      else console.warn('Session check unavailable. Refresh to retry.');
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
   }, []);
 
   const login = async (email, password) => {
@@ -45,6 +52,7 @@ export const AuthProvider = ({ children }) => {
       const res = await api.post('/auth/login', { email, password });
       if (res.data.success) {
         const token = res.data.token;
+        setLoading(false);
         // Set both for redundancy and to satisfy user requirement
         Cookies.set('token', token, { expires: 7, path: '/' });
         localStorage.setItem('accessToken', token);
@@ -53,7 +61,6 @@ export const AuthProvider = ({ children }) => {
         return true;
       }
     } catch (error) {
-      console.error(error);
       throw error.response?.data?.message || 'Login failed';
     }
   };
@@ -63,6 +70,7 @@ export const AuthProvider = ({ children }) => {
       const res = await api.post('/auth/signup', userData);
       if (res.data.success) {
         const token = res.data.token;
+        setLoading(false);
         Cookies.set('token', token, { expires: 7, path: '/' });
         localStorage.setItem('accessToken', token);
         setUser(res.data.user);
@@ -70,7 +78,6 @@ export const AuthProvider = ({ children }) => {
         return true;
       }
     } catch (error) {
-      console.error(error);
       throw error.response?.data?.message || 'Signup failed';
     }
   };

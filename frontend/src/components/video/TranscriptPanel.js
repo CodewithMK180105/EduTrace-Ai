@@ -14,15 +14,20 @@ export default function TranscriptPanel({ segments, onTimestampClick, activeTime
     return `${m}:${s}`;
   };
 
-  // Scroll active segment into view
+  const activeIndex = segments?.findIndex((segment, i) =>
+    activeTime >= segment.startTime && activeTime < (segments[i + 1]?.startTime ?? segment.endTime + 5));
+
   useEffect(() => {
-    if (activeSegmentRef.current && containerRef.current) {
-      activeSegmentRef.current.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      });
+    const list = containerRef.current;
+    const row = activeSegmentRef.current;
+    if (!list || !row) return;
+    const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    const header = list.firstElementChild.offsetHeight;
+    if (offset < header + 12 || offset + row.offsetHeight > list.clientHeight) {
+      list.scrollTo({ top: list.scrollTop + offset - Math.max(header + 12,
+        (list.clientHeight + header - row.offsetHeight) / 2) });
     }
-  }, [activeTime]);
+  }, [activeIndex]);
 
   if (!segments || segments.length === 0) {
     return (
@@ -55,9 +60,9 @@ export default function TranscriptPanel({ segments, onTimestampClick, activeTime
     <div 
       ref={containerRef}
       className="glass-card" 
-      style={{ height: '400px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '1rem', scrollBehavior: 'smooth' }}
+      style={{ height: '400px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '1rem' }}
     >
-      <div style={{ paddingBottom: '0.5rem', borderBottom: '1px solid var(--border-color)', position: 'sticky', top: 0, background: 'var(--bg-secondary)', zIndex: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ flexShrink: 0, paddingBottom: '0.5rem', borderBottom: '1px solid var(--border-color)', position: 'sticky', top: 0, background: 'var(--bg-secondary)', zIndex: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h3 style={{ margin: 0 }}>Transcript</h3>
         <button 
           onClick={async (e) => {
@@ -87,6 +92,7 @@ export default function TranscriptPanel({ segments, onTimestampClick, activeTime
               setDownloading(false);
             }
           }}
+          aria-label="Download transcript PDF" title="Download transcript PDF"
           disabled={downloading}
           className="btn btn-secondary"
           style={{ 
@@ -104,8 +110,7 @@ export default function TranscriptPanel({ segments, onTimestampClick, activeTime
       </div>
       
       {segments.map((segment, idx) => {
-        const isActive = activeTime >= segment.startTime && activeTime < (segments[idx + 1]?.startTime || segment.endTime + 5);
-        
+        const isActive = idx === activeIndex;
         return (
           <div 
             key={idx}
@@ -113,7 +118,7 @@ export default function TranscriptPanel({ segments, onTimestampClick, activeTime
             onClick={() => onTimestampClick(segment.startTime)}
             style={{
               display: 'flex', 
-              gap: '1rem', 
+              gap: '0.5rem', flexShrink: 0,
               padding: '0.75rem 0.5rem', 
               paddingTop: idx === 0 ? '0.5rem' : '0.75rem',
               borderRadius: 'var(--radius-md)',

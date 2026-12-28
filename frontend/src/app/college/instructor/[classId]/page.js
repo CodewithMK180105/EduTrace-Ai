@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Video, Edit3, Settings, Users, Plus, Play, User, Mail } from 'lucide-react';
+import ClassAssessments from '@/components/ClassAssessments';
 import Modal from '@/components/ui/Modal';
 import Link from 'next/link';
 import api from '@/lib/api';
@@ -115,6 +116,7 @@ export default function InstructorClassroomDetail() {
 
       {activeTab === 'lectures' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <ClassAssessments classroom={classroom} setClassroom={setClassroom}/>
           {classroom.videos?.length === 0 ? (
             <p style={{ color: 'var(--text-secondary)' }}>No lectures uploaded yet.</p>
           ) : (
@@ -128,7 +130,7 @@ export default function InstructorClassroomDetail() {
                     <h3 style={{ fontSize: '1.1rem', marginBottom: '0.25rem' }}>{vid.title}</h3>
                     <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                       {vid.transcriptVerified ? <span className="badge badge-green">Verified</span> : <span className="badge badge-yellow">Unverified</span>}
-                      {vid.quizzes?.length > 0 ? <span className="badge badge-blue">Quiz Ready</span> : <span className="badge badge-red">Needs Quiz</span>}
+                      {classroom.quizzes.some(q => q.videoId === vid._id) ? <span className="badge badge-blue">Quiz Ready</span> : <span className="badge badge-red">Needs Quiz</span>}
                     </div>
                   </div>
                 </div>

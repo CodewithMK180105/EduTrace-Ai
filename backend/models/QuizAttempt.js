@@ -4,6 +4,9 @@ const quizAttemptSchema = new mongoose.Schema({
   quizId: { type: mongoose.Schema.Types.ObjectId, ref: 'Quiz', required: true },
   studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   classroomId: { type: mongoose.Schema.Types.ObjectId, ref: 'Classroom', default: null },
+  attemptKey: { type: String, unique: true, sparse: true },
+  gradeVersion: Number,
+  draft: mongoose.Schema.Types.Mixed,
   mcqAnswers: [
     {
       questionId: { type: mongoose.Schema.Types.ObjectId },
@@ -16,6 +19,11 @@ const quizAttemptSchema = new mongoose.Schema({
     {
       questionId: { type: mongoose.Schema.Types.ObjectId },
       answer: { type: String },
+      criteria: [{ _id: false, score: Number, feedback: String }],
+      revision: String,
+      uncertain: Boolean,
+      aiScore: Number,
+      review: { score: Number, feedback: String, by: mongoose.Schema.Types.ObjectId, at: Date },
       score: { type: Number, default: 0 }
     }
   ],

@@ -17,6 +17,12 @@ class AIError extends Error {
   }
 }
 
+function generationError(status) {
+  return status === 429
+    ? new AIError(429, 'Gemini reached a rate or quota limit. Please wait before retrying.')
+    : new AIError(503, 'Gemini could not generate an answer. Please retry shortly.');
+}
+
 function serviceToken() {
   if (process.env.AI_SERVICE_TOKEN) return process.env.AI_SERVICE_TOKEN;
   // Local development shares only the internal token with the sibling service.
@@ -46,6 +52,7 @@ async function request(route, data, onPreview) {
           const event = JSON.parse(line);
           if (event.result) return event.result;
           if (typeof event.preview === 'string') onPreview(event.preview);
+          if (event.error && event.status) throw generationError(event.status);
           if (event.error) break;
         }
       } finally {
@@ -60,6 +67,14 @@ async function request(route, data, onPreview) {
     if (onPreview) error.response?.data?.destroy?.();
     if (error.response?.status === 409) throw new AIError(409, 'Index needs refreshing.');
     const status = error.response?.status;
+    if (error.response?.headers?.['x-retrieval-failed'] === '1') {
+      const failure = new AIError(503, 'Source search is temporarily unavailable.');
+      failure.retrieval = true;
+      throw failure;
+    }
+    if (status === 401) throw new AIError(503, 'Backend and AI service credentials do not match.');
+    if (status === 429 || status === 503) throw generationError(status);
+    if (error.code === 'ECONNREFUSED') throw new AIError(503, 'AI service is offline. Start FastAPI and retry.');
     if (route === 'pdf/extract' && status === 422) throw new AIError(422, error.response.data.detail);
     if (status === 504 || error.code === 'ECONNABORTED') throw new AIError(504, 'AI processing timed out.');
     if (status === 422 || status === 413) throw new AIError(status, 'Check the transcript size and request fields.');
@@ -123,6 +138,34 @@ function prepare(video, payload, refresh) {
 exports.index = video => prepare(video, source(video.transcript));
 exports.processTranscript = transcript => request('transcript/process', source(transcript));
 
+// Keep the same selection and timestamps when semantic search is temporarily unavailable.
+function passages(segments, question, history) {
+  const terms = text => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []);
+  const query = terms(question);
+  const previous = terms(history.findLast(m => m.role === 'user')?.content || '');
+  const ranked = segments.map((segment, i) => {
+    let score = 0;
+    for (const word of terms(segment.text)) {
+      if (query.has(word)) score += word.length;
+      else if (previous.has(word)) score += 1;
+    }
+    return { i, score };
+  }).sort((a,b) => b.score - a.score);
+  const chosen = new Set();
+  let budget = 30000;
+  for (const { i } of ranked) {
+    for (const n of [i, i-1, i+1]) {
+      const row = segments[n];
+      if (row && !chosen.has(n) && row.text.length <= budget) {
+        chosen.add(n);
+        budget -= row.text.length;
+      }
+    }
+    if (chosen.size >= 120 || budget < 100) break;
+  }
+  return Array.from(chosen).sort((a,b) => a-b).map(i => segments[i]);
+}
+
 exports.answer = async (video, question, messages = [], options = {}) => {
   const chat = question !== undefined;
   if (chat && (typeof question !== 'string' || !question.trim())) {
@@ -147,10 +190,17 @@ exports.answer = async (video, question, messages = [], options = {}) => {
       return request('chat', { ...body, reference }, options.onPreview);
     };
     try {
-      result = await ask(false);
+      result = await ask(false).catch(error => {
+        if (error.status === 409) return ask(true);
+        throw error;
+      });
     } catch (error) {
-      if (error.status !== 409) throw error;
-      result = await ask(true);
+      if (!error.retrieval) throw error;
+      const loaded = video.transcript?.segments?.length ? video : await options.loadSource?.();
+      if (!loaded) throw new AIError(404, 'Source unavailable.');
+      const segments = passages(source(loaded.transcript).segments, body.question, body.history);
+      if (!segments.length) throw error;
+      result = await request('chat/passages', { question: body.question, history: body.history, segments }, options.onPreview);
     }
   } else {
     const payload = source(video.transcript);
@@ -164,13 +214,13 @@ exports.answer = async (video, question, messages = [], options = {}) => {
   return { text: result.text, evidence: result.evidence, citation: citation(video, result.evidence) };
 };
 
-exports.generateQuiz = async (video, count, difficulty) => {
-  const data = await request('quiz/generate', { ...source(video.transcript), count, difficulty });
+exports.generateQuiz = async (video, count, difficulty, settings = {}) => {
+  const data = await request('quiz/generate', { ...source(video.transcript), count, difficulty, ...settings });
   if (!Array.isArray(data?.mcqs) || !data.mcqs.length || data.mcqs.length !== Number(count)) {
     throw new AIError(502, 'Invalid AI quiz.');
   }
   return data.mcqs.map(q => ({
-    question: q.question,
+    question: q.question, topic: q.topic,
     options: q.options.map((text, index) => ({ text, label: 'ABCD'[index] })),
     correctAnswer: q.correctAnswer, explanation: q.explanation, difficulty,
     exacttimestamp: citation(video, q.evidence).timestampRange,
@@ -183,6 +233,8 @@ exports.generateQuiz = async (video, count, difficulty) => {
   }));
 };
 
+exports.chatError = error => error instanceof AIError ? error.message : 'Chat interrupted. Please retry.';
+
 exports.fail = (res, error) => {
   if (error instanceof SelectionError) return res.status(400).json({ success: false, message: error.message });
   const known = error instanceof AIError;
@@ -190,3 +242,14 @@ exports.fail = (res, error) => {
     success: false, message: known ? error.message : 'Unable to process this request.'
   });
 };
+
+exports.written = async (video, settings) => {
+  const { written } = await request('quiz/written', { ...source(video.transcript), ...settings });
+  return written.map(({ evidence, ...q }) => ({
+    ...q, maxMarks: settings.marks,
+    sourceTimestamp: { pageNumber: evidence.pageNumber, startTime: evidence.startTime,
+      endTime: evidence.endTime, transcriptExcerpt: evidence.text }
+  }));
+};
+
+exports.grade = async (responses, language) => (await request('quiz/grade', { responses, language })).grades;

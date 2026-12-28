@@ -5,6 +5,8 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+import AssessmentSettings, { defaults } from '@/components/AssessmentSettings';
 import ChatInterface from '@/components/chat/ChatInterface';
 import VideoPlayer from '@/components/video/VideoPlayer';
 import TranscriptPanel from '@/components/video/TranscriptPanel';
@@ -13,15 +15,19 @@ import s from '../../study.module.css';
 
 export default function StudyPage() {
   const { videoId } = useParams();
+  const { user, loading } = useAuth();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
+    if (loading || !user) return;
     const controller = new AbortController();
     api.get('/personal/video/' + videoId, { signal: controller.signal })
       .then(res => setData(res.data))
       .catch(() => { if (!controller.signal.aborted) setError('Could not load this material.'); });
     return () => controller.abort();
-  }, [videoId]);
+  }, [videoId, loading, user]);
+  if (loading) return <p>Checking session…</p>;
+  if (!user) return <p><Link href="/auth/login">Sign in</Link> to open this material.</p>;
   if (error) return <p role="alert">{error} <Link href="/personal">Return to library</Link></p>;
   return data ? <Workspace key={videoId} source={data.video} quizzes={data.quizzes}/> : <p>Loading material…</p>;
 }
@@ -55,14 +61,22 @@ function Workspace({ source, quizzes }) {
   return <>
     <Link href="/personal">← Library</Link>
     <h1 style={{margin:'1rem 0', fontSize:'1.55rem', overflowWrap:'anywhere'}}>{source.title}</h1>
-    <div className={s.layout}>
-      <div>{pdf ? <Reader source={source} page={page} setPage={setPage} onChange={setSelection}/> :
-        <>
-          <VideoPlayer videoId={source.youtubeVideoId} onReady={event => { player.current = event.target; }}/>
-          <Interval segments={segments} onChange={setSelection} seek={seek}/>
+    {!pdf && <section className={s.playback} aria-label="Lecture and transcript">
+      <div>
+          <VideoPlayer videoId={source.youtubeVideoId} onReady={event => {
+            player.current = event.target;
+            const start = Number(new URLSearchParams(window.location.search).get('t'));
+            if (Number.isFinite(start) && start > 0) event.target.seekTo(start, true);
+          }}/>
+      </div>
+      <div className={s.transcript}>
           <TranscriptPanel segments={segments} onTimestampClick={seek} activeTime={time} loading={busy}
             onGenerate={regenerate} title={source.title} youtubeUrl={source.youtubeUrl}/>
-        </>}
+      </div>
+    </section>}
+    <div className={s.layout}>
+      <div>{pdf ? <Reader source={source} page={page} setPage={setPage} onChange={setSelection}/> :
+        <Interval segments={segments} onChange={setSelection} seek={seek}/>}
       </div>
       <div>
         <section className={'glass-panel ' + s.block}>
@@ -78,7 +92,7 @@ function Workspace({ source, quizzes }) {
           <h3>All quizzes for this material</h3>
           {quizzes.map(q => <Link key={q._id} href={'/personal/quiz/' + q._id +
             (q.completedAttemptId ? '/results?attemptId=' + q.completedAttemptId : '')}>
-            {q.title} · {q.totalMCQs} questions · {q.isCompleted ? 'Results' : 'Start'} →
+            {q.title} · {q.totalMCQs + (q.totalSAQs || 0)} questions · {q.isCompleted ? 'Results' : 'Start'} →
           </Link>)}
         </section>}
       </div>
@@ -91,7 +105,7 @@ function Activities({ source, selection, tab, setPage, seek }) {
   const [summary, setSummary] = useState(selection ? null : source.summary);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
-  const [count, setCount] = useState(5);
+  const [settings, setSettings] = useState(defaults);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   async function generate(quiz) {
@@ -99,7 +113,7 @@ function Activities({ source, selection, tab, setPage, seek }) {
     setError('');
     try {
       const { data } = await api.post('/personal/' + (quiz ? 'generate-quiz' : 'generate-summary'), {
-        videoId: source._id, selection, numMCQs: count, refresh: !quiz && !!summary?.shortSummary
+        videoId: source._id, selection, ...(quiz ? settings : {}), refresh: !quiz && !!summary?.shortSummary
       });
       if (!active.current) return;
       if (quiz) router.push('/personal/quiz/' + data.quiz._id);
@@ -112,11 +126,8 @@ function Activities({ source, selection, tab, setPage, seek }) {
   return <section className={'glass-panel ' + s.block}>
     {tab === 'Quiz' ? <>
       <h3>Test your understanding</h3>
-      <label>Multiple-choice questions </label>
-      <select aria-label="Number of questions" value={count} onChange={e => setCount(+e.target.value)}>
-        {[1,3,5,10,15,20].map(n => <option key={n}>{n}</option>)}
-      </select>
-      <button className="btn btn-primary" disabled={!!status} onClick={() => generate(true)}>{status || 'Generate quiz'}</button>
+      <AssessmentSettings value={settings} onChange={setSettings}/>
+      <button className="btn btn-primary" disabled={!!status} onClick={() => generate(true)}>{status || 'Generate assessment'}</button>
     </> : <>
       <button className="btn btn-primary" disabled={!!status} onClick={() => generate(false)}>
         {status || (summary?.shortSummary ? 'Regenerate summary' : 'Generate summary')}

@@ -17,6 +17,12 @@ function memoryModel(Model) {
     record = this;
     return this;
   };
+  Model.findOneAndUpdate = async (filter, update) => {
+    if (update.$setOnInsert) return Model.create({ ...filter, ...update.$setOnInsert });
+    const match = Model.findOne(filter);
+    return match && Object.assign(match, update.$set).save();
+  };
+  Model.updateOne = async () => ({ matchedCount: 1 });
   Model.create = data => new Model(data).save();
   Model.findById = id => {
     const match = record && record.id === String(id) ? record : null;

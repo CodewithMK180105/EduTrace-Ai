@@ -10,6 +10,7 @@ import api from '@/lib/api';
 export default function DoubtSolverPage() {
     const { user, loading } = useAuth();
     const router = useRouter();
+    const [loadError, setLoadError] = useState(false);
     const [classrooms, setClassrooms] = useState([]);
     const [selectedVideo, setSelectedVideo] = useState(null);
 
@@ -30,10 +31,11 @@ export default function DoubtSolverPage() {
                 setClassrooms(response.data.classrooms);
             }
         } catch (error) {
-            console.error('Error fetching classes for doubt solver:', error);
+            setLoadError(true);
         }
     };
 
+    if (loadError) return <p role="alert">Could not load classrooms. Refresh to retry.</p>;
     if (loading || !user) return <div style={{ textAlign: 'center', marginTop: '4rem' }}>Loading Doubt Solver...</div>;
 
     return (
@@ -43,7 +45,7 @@ export default function DoubtSolverPage() {
                 <p className="page-description">Instant answers and explanations from your course lectures.</p>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 400px) 1fr', gap: '2rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '2rem' }}>
 
                 {/* Sidebar: Lecture Selection */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>

@@ -2,7 +2,32 @@ const Quiz = require('../models/Quiz');
 const QuizAttempt = require('../models/QuizAttempt');
 const User = require('../models/User');
 const PDFDocument = require('pdfkit');
-const mongoose = require('mongoose');
+const assessment = require('../services/assessment');
+const ai = require('../services/aiClient');
+
+function deadline(quiz, attempt) {
+  return quiz.timeLimit ? new Date(+new Date(attempt.startedAt) + quiz.timeLimit * 60000) : null;
+}
+
+// Keep the balance, running average and retry marker in one atomic user update.
+// A later instructor revision adjusts only the score contribution.
+async function reward(attempt) {
+  if (!attempt.gradeVersion) return;
+  const path = 'assessmentLedger.' + attempt.id;
+  const prior = '$' + path;
+  const first = { $eq: [{ $type: prior }, 'missing'] };
+  const count = { $add: ['$quizzesTaken', { $cond: [first, 1, 0] }] };
+  const balance = field => ({ $max: [0, { $add: [field, { $cond: [first, attempt.coinsEarned, 0] }] }] });
+  await User.updateOne({ _id: attempt.studentId, [path + '.version']: { $not: { $gte: attempt.gradeVersion } } },
+    [{ $set: {
+      [path]: { version: attempt.gradeVersion, score: attempt.totalScore },
+      coins: balance('$coins'), totalCoinsEarned: balance('$totalCoinsEarned'),
+      quizzesTaken: count,
+      averageScore: { $divide: [{ $add: [{ $multiply: ['$averageScore', '$quizzesTaken'] },
+        { $subtract: [attempt.totalScore, { $ifNull: [prior + '.score', 0] }] }] }, count] }
+    } }], { updatePipeline: true });
+}
+exports.reward = reward;
 
 // @desc    Start a quiz attempt
 // @route   POST /api/quiz/:quizId/start
@@ -20,6 +45,7 @@ exports.startQuizAttempt = async (req, res) => {
     });
 
     if (existingCompleted) {
+      await reward(existingCompleted);
       return res.status(200).json({
         success: true,
         alreadyCompleted: true,
@@ -36,11 +62,14 @@ exports.startQuizAttempt = async (req, res) => {
     });
 
     if (!attempt) {
-      attempt = await QuizAttempt.create({
-        quizId,
-        studentId: req.user.id,
-        classroomId: quiz.classroomId
-      });
+      const attemptKey = quiz.id + ':' + req.user.id;
+      attempt = await QuizAttempt.findOneAndUpdate({ attemptKey },
+        { $setOnInsert: { quizId, studentId: req.user.id, classroomId: quiz.classroomId } },
+        { upsert: true, returnDocument: 'after' });
+      if (attempt.status === 'completed') {
+        await reward(attempt);
+        return res.json({ success: true, alreadyCompleted: true, attemptId: attempt.id });
+      }
     }
 
     // Remove correct answers from the quiz payload sent to student
@@ -48,10 +77,13 @@ exports.startQuizAttempt = async (req, res) => {
     safeQuiz.mcqs.forEach(q => {
       delete q.correctAnswer;
       delete q.explanation;
+      if (quiz.format === 'exam') delete q.sourceTimestamp;
     });
     safeQuiz.shortAnswerQuestions.forEach(q => {
       delete q.expectedAnswer;
       delete q.keywords;
+      delete q.rubric;
+      delete q.sourceTimestamp;
     });
 
     res.status(200).json({
@@ -59,7 +91,8 @@ exports.startQuizAttempt = async (req, res) => {
       attempt: {
         attemptId: attempt._id,
         quiz: safeQuiz,
-        startedAt: attempt.startedAt
+        startedAt: attempt.startedAt, deadline: deadline(quiz, attempt),
+        serverTime: new Date(), draft: attempt.draft
       }
     });
 
@@ -68,112 +101,44 @@ exports.startQuizAttempt = async (req, res) => {
   }
 };
 
-// @desc    Submit quiz answers and calculate score
-// @route   POST /api/quiz/:quizId/submit
-// @access  Private
+exports.saveDraft = async (req, res) => {
+  try {
+    const end = deadline(req.quiz, req.attempt);
+    if (end && end <= new Date()) return res.status(409).json({ message: 'Time expired.' });
+    const draft = assessment.answers(req.quiz, req.body);
+    const saved = await QuizAttempt.updateOne({ _id: req.attempt._id, status: 'in-progress' }, { $set: { draft } });
+    res.status(saved.matchedCount ? 200 : 409).json({ success: !!saved.matchedCount });
+  } catch (error) { return ai.fail(res, error); }
+};
+
 exports.submitQuizAttempt = async (req, res) => {
   try {
-    const { mcqAnswers, saqAnswers } = req.body;
     const { quiz, attempt } = req;
-
-    let correctCount = 0;
-    let incorrectCount = 0;
-    const detailedResults = [];
-
-    const answersList = Array.isArray(mcqAnswers) ? mcqAnswers : [];
-
-    // Calculate MCQ score - include unanswered questions
-    for (const question of quiz.mcqs) {
-      const answer = answersList.find(ans => ans.questionId && question._id && ans.questionId === question._id.toString());
-      
-      let selectedAnswer = null;
-      let isCorrect = false;
-      
-      if (answer && answer.selectedAnswer) {
-        selectedAnswer = answer.selectedAnswer;
-        isCorrect = question.correctAnswer === selectedAnswer;
-        if (isCorrect) correctCount++;
-        else incorrectCount++;
-      } else {
-        // Unanswered question - mark as incorrect
-        incorrectCount++;
-      }
-
-      detailedResults.push({
-        questionId: question._id,
-        question: question.question,
-        selectedAnswer: selectedAnswer || 'No option selected',
-        correctAnswer: question.correctAnswer,
-        isCorrect,
-        explanation: question.explanation,
-        sourceTimestamp: question.sourceTimestamp,
-        exacttimestamp: question.exacttimestamp || '',
-        youtubevideotitle: question.youtubevideotitle || '',
-        confidence: question.confidence || 'Medium'
-      });
-    }
-
-    // Reward user
-    console.log(`[Quiz Submission] Loading user: ${req.user.id}`);
-    const user = await User.findById(req.user.id);
-    if (!user) {
-      console.error(`[Quiz Submission] User not found: ${req.user.id}`);
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
-
-    // SAQs would be AI-graded or instructor-graded in a full app. We'll skip auto-grading for simplicity here.
-
-    // Calculate Coins: +3 correct, -1 incorrect, min 0
-    let coinsEarned = (correctCount * 3) - (incorrectCount * 1);
-    // User total coins can go up or down, but let's floor it at 0 overall? 
-    // Usually rewards are positive. If user fails a lot they might lose coins they already had.
-    // Requirement says "coin gained or lossed should be updated in the database".
-    
-    const mcqScore = correctCount;
-    const totalScore = quiz.mcqs.length > 0 ? Math.round((mcqScore / quiz.mcqs.length) * 100) : 0;
-
-    attempt.mcqAnswers = answersList
-      .filter(a => mongoose.Types.ObjectId.isValid(a.questionId))
-      .map(a => ({
-        questionId: new mongoose.Types.ObjectId(a.questionId),
-        selectedAnswer: a.selectedAnswer,
-        isCorrect: quiz.mcqs.find(q => q._id && q._id.toString() === a.questionId)?.correctAnswer === a.selectedAnswer
-      }));
-    attempt.saqAnswers = Array.isArray(saqAnswers) ? saqAnswers : [];
-    attempt.mcqScore = mcqScore;
-    attempt.totalScore = totalScore;
-    attempt.coinsEarned = coinsEarned;
-    attempt.status = 'completed';
-    attempt.completedAt = new Date();
-    await attempt.save();
-
-    user.coins = Math.max(0, user.coins + coinsEarned);
-    user.totalCoinsEarned = Math.max(0, user.totalCoinsEarned + coinsEarned);
-    user.quizzesTaken += 1;
-    // rough running average update
-    user.averageScore = ((user.averageScore * (user.quizzesTaken - 1)) + totalScore) / user.quizzesTaken;
-    await user.save();
-
-    console.log(`[Quiz Submission] Success. Score: ${totalScore}%`);
-
-    res.status(200).json({
-      success: true,
-      result: {
-        totalScore,
-        mcqScore,
-        correctAnswers: correctCount,
-        incorrectAnswers: incorrectCount,
-        coinsEarned,
-        totalCoins: user.coins,
-        detailedResults
-      }
-    });
-
-  } catch (error) {
-    console.error(`[Quiz Submission] CRITICAL ERROR:`, error);
-    res.status(500).json({ success: false, message: error.message });
-  }
+    const end = deadline(quiz, attempt);
+    const expired = end && end <= new Date();
+    const answers = assessment.answers(quiz, expired ? attempt.draft || {} : req.body);
+    const scored = await assessment.score(quiz, answers);
+    const completed = await QuizAttempt.findOneAndUpdate({ _id: attempt._id, status: 'in-progress' },
+      { $set: { ...scored, status: 'completed', completedAt: new Date(), gradeVersion: 1 },
+        $unset: { draft: 1 } }, { returnDocument: 'after' });
+    if (!completed) return res.status(409).json({ message: 'Already submitted.' });
+    await reward(completed);
+    const { totalScore, mcqScore, coinsEarned } = completed;
+    res.json({ success: true, result: { totalScore, mcqScore, coinsEarned,
+      correctAnswers: mcqScore, incorrectAnswers: quiz.mcqs.length - mcqScore } });
+  } catch (error) { return ai.fail(res, error); }
 };
+
+function writtenResults(quiz, attempt) {
+  return quiz.shortAnswerQuestions.map(q => {
+    const a = attempt.saqAnswers.find(row => String(row.questionId) === q.id);
+    return { questionId: q.id, question: q.question, kind: q.kind, answer: a?.answer,
+      sourceTimestamp: q.sourceTimestamp, score: a?.score || 0, maxMarks: q.maxMarks,
+      criteria: q.rubric.map((c, i) => ({ description: c.description, marks: c.marks,
+        feedback: a?.criteria[i]?.feedback, score: a?.criteria[i]?.score || 0 })),
+      revision: a?.revision, uncertain: a?.uncertain, review: a?.review?.at ? a.review : null };
+  });
+}
 
 // @desc    Get detailed quiz attempt results
 // @route   GET /api/quiz/:quizId/results/:attemptId
@@ -182,9 +147,10 @@ exports.getQuizResults = async (req, res) => {
   try {
     const { quiz, attempt } = req;
 
+    await reward(attempt);
     // Get video information
     const Video = require('../models/Video');
-    const video = await Video.findById(quiz.videoId).lean();
+    const video = await Video.findById(quiz.videoId, 'sourceType youtubeVideoId youtubeUrl').lean();
 
     const detailedResults = [];
     // Process all questions, including unanswered ones
@@ -205,7 +171,7 @@ exports.getQuizResults = async (req, res) => {
 
       detailedResults.push({
         questionId: question._id,
-        question: question.question,
+        question: question.question, options: question.options,
         selectedAnswer: selectedAnswer,
         correctAnswer: question.correctAnswer,
         isCorrect,
@@ -225,7 +191,8 @@ exports.getQuizResults = async (req, res) => {
         coinsEarned: attempt.coinsEarned,
         correctAnswers: detailedResults.filter(r => r.isCorrect).length,
         incorrectAnswers: detailedResults.filter(r => !r.isCorrect).length,
-        detailedResults,
+        detailedResults, written: writtenResults(quiz, attempt), mcqMarks: quiz.mcqMarks,
+        classroomId: quiz.classroomId, ...assessment.summary(quiz, attempt),
         videoId: video?._id,
         sourceType: video?.sourceType,
         youtubeVideoId: video?.youtubeVideoId,
@@ -244,6 +211,7 @@ exports.downloadQuizPDF = async (req, res) => {
   try {
     const { attemptId } = req.params;
     const { quiz, attempt } = req;
+    await reward(attempt);
     const user = await User.findById(attempt.studentId);
 
     const doc = new PDFDocument({ margin: 50 });
@@ -270,8 +238,17 @@ exports.downloadQuizPDF = async (req, res) => {
     // Score Summary
     doc.fontSize(16).font('Helvetica-Bold').text('Score Summary', { underline: true });
     doc.fontSize(14).font('Helvetica');
-    doc.text(`Total Score: ${attempt.totalScore}%`);
-    doc.text(`Correct Answers: ${attempt.mcqScore} / ${quiz.mcqs.length}`);
+    const provisional = quiz.classroomId && attempt.saqAnswers.some(a => a.uncertain && !a.review?.at);
+    doc.text((provisional ? 'Provisional score ' : 'Total score ') + attempt.totalScore + '%');
+    const summary = assessment.summary(quiz, attempt);
+    for (const s of summary.sections) doc.text(s.name + '   ' + s.score + ' / ' + s.max);
+    doc.moveDown().fontSize(12).text('Topic accuracy');
+    for (const t of summary.topics) doc.text(t.name + '   ' + Math.round(100 * t.score / t.max) + '%');
+    function cite(source) {
+      if (!source?.transcriptExcerpt) return;
+      const ref = source.pageNumber ? 'Page ' + source.pageNumber : source.startTime + ' - ' + source.endTime + ' seconds';
+      doc.font('Helvetica').fontSize(10).text(ref + ' | ' + source.transcriptExcerpt);
+    }
     doc.text(`Coins Earned: ${attempt.coinsEarned}`);
     doc.moveDown(2);
 
@@ -299,12 +276,26 @@ exports.downloadQuizPDF = async (req, res) => {
       doc.text(isCorrect ? 'Correct' : `Incorrect (Correct: ${q.correctAnswer})`, { indent: 20 });
       doc.fillColor('#000000');
       
+      doc.text('Marks ' + (isCorrect ? quiz.mcqMarks : 0) + ' / ' + quiz.mcqMarks);
+      if (!isCorrect) doc.text('Review ' + (q.topic || 'the cited material') + ' before retrying.');
+      cite(q.sourceTimestamp);
       if (q.explanation) {
         doc.font('Helvetica-Oblique').text(`Explanation: ${q.explanation}`, { indent: 20 });
       }
       doc.moveDown();
     });
 
+    for (const q of writtenResults(quiz, attempt)) {
+      doc.font('Helvetica-Bold').fontSize(12).text(q.kind + ' | ' + q.score + '/' + q.maxMarks + '   ' + q.question);
+      doc.font('Helvetica').fontSize(10).text(q.answer || 'Unanswered');
+      if (q.review) doc.text('Original AI breakdown');
+      for (const c of q.criteria) doc.text(c.score + '/' + c.marks + '   ' + c.description + ' - ' + c.feedback);
+      if (q.review) doc.text('Instructor final mark ' + q.score + ' - ' + q.review.feedback);
+      else if (q.uncertain) doc.text(quiz.classroomId ? 'Pending instructor review' : 'Check this estimate against the source');
+      doc.text('Revise   ' + q.revision);
+      cite(q.sourceTimestamp);
+      doc.moveDown();
+    }
     doc.end();
 
   } catch (error) {

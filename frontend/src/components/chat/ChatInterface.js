@@ -66,7 +66,8 @@ function LectureChat({ videoId, selection, onPage }) {
     };
 
     const scrollToBottom = () => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        const list = messagesEndRef.current?.parentElement;
+        list?.scrollTo({ top: list.scrollHeight });
     };
 
     useEffect(() => {
@@ -122,7 +123,7 @@ function LectureChat({ videoId, selection, onPage }) {
                 for (const line of lines) {
                     if (!line) continue;
                     const event = JSON.parse(line);
-                    if (event.error) throw new Error(event.error);
+                    if (event.error) throw Object.assign(new Error(), { chatMessage: event.error });
                     if (event.preview) setPreview(event.preview);
                     if (event.success) {
                         setSessionId(event.sessionId);
@@ -132,15 +133,15 @@ function LectureChat({ videoId, selection, onPage }) {
                 }
             }
         } catch (error) {
-            console.error('Chat error:', error);
-            const errorMsg = {
-                role: 'assistant',
-                shortAnswer: 'Error',
-                mainAnswer: 'I encountered an error while processing your request. Please try again.',
-                timestamp: new Date()
-            };
-            setMessages((prev) => [...prev, errorMsg]);
-            
+            let detail = error.response?.data;
+            if (detail?.getReader) {
+                try { detail = await new Response(detail).json(); } catch { detail = null; }
+            }
+            const message = error.response?.status === 401 ? 'Session expired. Sign in again.' :
+                detail?.message || error.chatMessage || 'Could not complete the answer. Please retry.';
+            setInput(userQuestion);
+            setMessages(prev => [...prev.filter(m => m !== tempUserMsg),
+                { role: 'assistant', shortAnswer: 'Unable to answer', mainAnswer: message, timestamp: new Date() }]);
         } finally {
             setPreview('');
             setLoading(false);
@@ -174,7 +175,7 @@ function LectureChat({ videoId, selection, onPage }) {
                 </div>
                 <div>
                     <h3 style={{ fontSize: '1rem' }}>AI Doubt Resolver</h3>
-                    <p style={{ fontSize: '0.75rem', color: 'var(--success)' }}>Online & Ready</p>
+                    <p style={{ fontSize: '0.75rem', color: 'var(--success)' }}>{historyLoading ? 'Opening chat…' : historyError ? 'History unavailable' : 'Ask about the selected material'}</p>
                 </div>
             </div>
 

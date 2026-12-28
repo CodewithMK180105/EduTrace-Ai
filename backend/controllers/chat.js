@@ -67,7 +67,7 @@ exports.askQuestion = async (req, res) => {
     send(result);
     return res.end();
   } catch (error) {
-    if (res.headersSent) return res.end('{"error":"Chat interrupted"}\n');
+    if (res.headersSent) return res.end(JSON.stringify({ error: ai.chatError(error) }) + '\n');
     return ai.fail(res, error);
   }
 };
@@ -82,7 +82,7 @@ exports.getChatHistory = async (req, res) => {
     }).sort({ updatedAt: -1 });
     return res.json({ success: true, sessions, youtubeVideoId: video.youtubeVideoId });
   } catch (error) {
-    if (res.headersSent) return res.end('{"error":"Chat interrupted"}\n');
+    if (res.headersSent) return res.end(JSON.stringify({ error: ai.chatError(error) }) + '\n');
     return ai.fail(res, error);
   }
 };

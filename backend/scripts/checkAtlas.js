@@ -20,7 +20,7 @@ async function run() {
   await mongoose.connect(uri, { autoIndex: false, autoCreate: false, serverSelectionTimeoutMS: 12000 });
   const app = express();
   app.use(express.json());
-  for (const name of ['auth', 'personal', 'chat']) app.use('/' + name, require('../routes/' + name));
+  for (const name of ['auth', 'personal', 'chat', 'quiz']) app.use('/' + name, require('../routes/' + name));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const users = [];
@@ -51,7 +51,7 @@ async function run() {
   } finally {
     server.close();
     if (users.length) {
-      for (const [model, field] of [[Chat, 'userId'], [Quiz, 'createdBy'], [Source, 'ownerId'],
+      for (const [model, field] of [[require('../models/QuizAttempt'), 'studentId'], [Chat, 'userId'], [Quiz, 'createdBy'], [Source, 'ownerId'],
         [Video, 'uploadedBy'], [User, '_id']]) {
         const filter = { [field]: { $in: users } };
         await model.deleteMany(filter);

@@ -10,6 +10,10 @@ const quizSchema = new mongoose.Schema({
   isPublished: { type: Boolean, default: false },
   publishedAt: { type: Date },
   timeLimit: { type: Number, default: 0 }, // minutes
+  language: { type: String, default: 'English' },
+  bloom: String,
+  format: { type: String, default: 'practice' },
+  mcqMarks: { type: Number, default: 1 },
   mcqs: [
     {
       question: String,
@@ -34,6 +38,8 @@ const quizSchema = new mongoose.Schema({
   shortAnswerQuestions: [
     {
       question: String,
+      kind: String,
+      rubric: [{ _id: false, description: String, marks: Number }],
       expectedAnswer: String,
       keywords: [String],
       sourceTimestamp: {

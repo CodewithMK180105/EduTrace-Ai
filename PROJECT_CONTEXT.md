@@ -1,18 +1,18 @@
 # EduTrace AI project context
 
-EduTrace supports YouTube lectures, text PDFs, summaries, contextual chat, selected-content MCQs and rewards.
+EduTrace supports YouTube lectures, text PDFs, summaries, contextual chat, selected-content assessments, instructor review, reports and rewards.
 
 **External API policy.** Ask the user before adding or reactivating any external service API. Ignore legacy credentials. Approved services include Gemini, SerpApi transcripts, MongoDB Atlas, local Redis and a new ImageKit account for private PDFs. Legacy credentials remain excluded. See [project instructions](AGENTS.md).
 
 ## Current state
 
-**Phase 3.5 is complete. Phase 4 is next. Phase 3 is implemented in Personal Learning. A live SerpApi request returned 402 captions. The fresh development database is separate from the old data. Phase 0 remains open.** Use [PHASE.md](PHASE.md) for the completion checklist and [DECISIONS.md](DECISIONS.md) for architectural decisions. Update this summary when implementation, verification, or the next priority changes.
+**Phase 4 is implemented. Phase 5 is next. Phase 3 is implemented in Personal Learning. A live SerpApi request returned 402 captions. The fresh development database is separate from the old data. Phase 0 remains open.** Use [PHASE.md](PHASE.md) for the completion checklist and [DECISIONS.md](DECISIONS.md) for architectural decisions. Update this summary when implementation, verification, or the next priority changes.
 
 | Area | Current implementation |
 | --- | --- |
 | Frontend | Next.js and React in [frontend](frontend/). The [Axios client](frontend/src/lib/api.js) calls Express. |
 | Backend | [Express server](backend/server.js), MongoDB via Mongoose, and JWT authentication. |
-| AI workflows | The [Express client](backend/services/aiClient.js) calls a private [FastAPI service](ai-service/README.md). LangGraph coordinates summaries, chat and MCQs using Gemini through LangChain. SerpApi extraction reads only EDUTRACE_SERPAPI_KEY from backend/.env.local or the process environment. No active n8n calls remain. |
+| AI workflows | The [Express client](backend/services/aiClient.js) calls a private [FastAPI service](ai-service/README.md). LangGraph coordinates summaries, chat, MCQs and written question generation. LangChain also calls Gemini for structured rubric grading. SerpApi extraction reads only EDUTRACE_SERPAPI_KEY from backend/.env.local or the process environment. No active n8n calls remain. |
 | Knowledge base | [LearningSource](backend/models/LearningSource.js) reuses video IDs. [Retrieval](ai-service/retrieval.py) uses Gemini embeddings and Qdrant. The latest conversation and timestamp links load from the authenticated history endpoint. |
 | Documents and scope | Private PDFs up to 8 MB, 500 pages and 500,000 extracted characters. Use the text panel to highlight passages. Summaries, chat and quizzes accept page lists, detected chapter ranges, highlighted text or complete timestamped captions. Selection-specific chats are separate. |
 | Access controls | [Classroom routes](backend/routes/classroom.js) and [quiz routes](backend/routes/quiz.js) use shared authorization middleware. |
@@ -20,7 +20,7 @@ EduTrace supports YouTube lectures, text PDFs, summaries, contextual chat, selec
 
 ## Verification
 
-The latest local checks passed 21 backend tests, 10 Python tests, the Next.js production build, Docker Compose configuration validation, and the [offline smoke test](ai-service/smoke.py). The smoke test runs Express and FastAPI over HTTP, with a synthetic transcript, simulated model, and in-memory persistence. It covers submission through grading and rewards.
+The latest local checks passed 27 backend tests, 15 Python tests, the Next.js production build, Docker Compose configuration validation, and the [offline smoke test](ai-service/smoke.py). The smoke test runs Express and FastAPI over HTTP, with a synthetic transcript, simulated model, and in-memory persistence. It covers submission through grading and rewards.
 
 The live Gemini run also passed summary generation, two chat turns, quiz generation, grading, rewards and results with synthetic content and in-memory persistence. A live [retrieval check](ai-service/check_retrieval.py) cited 01:12:00 on a synthetic 90-minute timeline and rejected an unrelated question. A [disposable MongoDB check](backend/scripts/checkSources.js) verified repeatable backfill, quiz references, personal and classroom history isolation, and enrollment revocation. A live YouTube transcript was retrieved separately. Docker container startup remains unverified. Application data was not bulk migrated. See the [service instructions](ai-service/README.md) for setup and testing. The supported quiz flow starts in Personal Learning. The legacy /test page still references an unrelated missing endpoint.
 
@@ -31,6 +31,22 @@ The Phase 3 document smoke test used real Gemini, a generated two-page PDF, embe
 The backend selects MongoDB Atlas for edutrace_v2. Live authentication, reads, registration, sign-in, profile access, private PDF storage and deletion passed. The Atlas smoke test used a synthetic document, simulated Gemini outputs and in-memory Qdrant. It verified cleanup of the temporary records. No existing data was migrated.
 
 The local MongoDB launcher is optional while Atlas is selected. Express runs on port 5050. The frontend defaults to http://127.0.0.1:5050/api. New accounts are required because old user data was not imported. Embedded Qdrant remains the development vector store. No Pinecone account or credentials are required. The launcher passed first-run and repeat authentication checks. Login and profile access passed with isolated fixture users.
+
+## Playback, session and chat stabilization
+
+A headless Chrome component fixture used synthetic captions, a placeholder player and simulated HTTP responses. At 744 and 1280 CSS pixels the player and transcript stayed alongside each other. At 542 pixels they stacked. Advancing 55 captions moved only the transcript. The fixture also verified startup 401 cleanup, a retained question after a 429 response and a successful streamed retry. This did not use a learner account.
+
+The live synthetic video smoke test passed Gemini summary, multi-turn and streaming chat, citations and selected-interval questions. A separate live document run recovered from a Gemini 503 during summary and passed chat, but stopped during written question generation after repeated provider 503 responses. The original browser request did not record the upstream status. The offline document suite passed.
+
+## Phase 4 assessments
+
+The shared builder supports 1–25 questions with up to 10 written responses. Choose short, long or scenario prompts, MCQ and written weights, difficulty, Bloom’s level, language and timing. Exams require a 1–180 minute timer. Practice allows untimed attempts. Students resume a saved draft or open their completed result. The server uses the last saved draft after expiry.
+
+The [assessment service](backend/services/assessment.js) computes scores, section marks and topic accuracy. The classroom owner can review uncertain grades first, correct marks and compare instructor decisions against the original AI marks. Personal results flag uncertainty for self-review. Downloadable reports use the server-side PDF generator.
+
+- Offline checks use `npm.cmd --prefix backend test`, `ai-service/.venv/Scripts/python.exe -m pytest ai-service -q` and `ai-service/.venv/Scripts/python.exe ai-service/smoke.py --documents`. The document run uses disposable MongoDB, a synthetic PDF and a simulated model. The classroom fixture covers simultaneous starts and submissions, expiry, private grading data, review access, correction and one-time rewards.
+- Live Gemini checks passed with `ai-service/.venv/Scripts/python.exe ai-service/check_assessment.py` and `ai-service/.venv/Scripts/python.exe ai-service/smoke.py --assessment --live`. The latter uses Express, FastAPI, local PDF storage and temporary MongoDB. Both use synthetic content. The broader `--documents --live` run hit GoogleAPIError during chat and, on retry, summary. No provider change was made.
+- No independent human calibration dataset or manual browser walkthrough was used. Instructor comparisons are functional tests only. Previous Atlas and ImageKit checks remain separate.
 
 ## Phase 3.5 verification
 

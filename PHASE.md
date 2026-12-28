@@ -15,7 +15,7 @@ Keep Next.js, Express, and MongoDB. Express remains responsible for authenticati
 | 2 | Retrieval and knowledge base | v2.1 | 5–7 |
 | 3 | PDFs and selective learning | v2.1 | 6–9 |
 | 3.5 | Infrastructure and performance optimization | v2.1 | Complete |
-| 4 | Advanced assessments | v2.2 MVP | 7–10 |
+| 4 | Advanced assessments | v2.2 MVP | Implemented |
 | 5 | AI agents | v2.3 | 6–9 |
 | 6 | Voice tutor and viva | v2.3 | 6–9 |
 | 7 | Personalized learning | v2.4 | 7–10 |
@@ -135,16 +135,27 @@ These timings cover parsing and retrieval with deterministic embeddings and in-m
 
 ## Phase 4 — Advanced assessment engine
 
-Support MCQ, subjective, and mixed assessments from either source type.
+**Implemented.** Personal Learning supports selected PDF pages, highlighted text and YouTube intervals. Classroom instructors can publish assessments for their lectures.
 
-- [ ] Configure question counts, marks, difficulty, duration, language, practice or exam mode, and Bloom's taxonomy level.
-- [ ] Generate short, long, and scenario-based questions with private reference answers, rubrics, and source evidence.
-- [ ] Grade MCQs deterministically. Evaluate written responses criterion by criterion with partial marks and feedback.
-- [ ] Compare AI grading with instructor-scored examples. Route uncertain grades for review and allow instructor overrides.
-- [ ] Produce downloadable PDF reports with section scores, topic accuracy, explanations, citations, and revision suggestions.
-- [ ] Test submissions, retries, and reward accounting so each completed attempt earns rewards only once.
+- [x] Configure question counts, marks, difficulty, duration, language, practice or exam mode, and Bloom's taxonomy level.
+- [x] Generate short, long, and scenario-based questions with private reference answers, rubrics, and source evidence.
+- [x] Grade MCQs deterministically. Evaluate written responses criterion by criterion with partial marks and feedback.
+- [x] Compare AI marks with instructor decisions and report the mean absolute difference. Fixture comparisons passed. Route uncertain grades for review and allow instructor overrides.
+- [x] Produce downloadable PDF reports with section scores, topic accuracy, explanations, citations, and revision suggestions.
+- [x] Test submissions, retries, and reward accounting so each completed attempt earns rewards only once.
 
 **Done when** students can complete mixed assessments on selected PDF pages or video timestamps and review a report showing how each mark was awarded.
+
+**Verification.** A live Gemini check generated MCQs and all three written formats and graded synthetic answers. A separate live mixed assessment used a selected page of a generated PDF, temporary MongoDB and local file storage. It verified private rubrics, grading, retry accounting and a downloaded PDF. The offline classroom check tested a selected video interval, exam expiry, simultaneous submissions and an instructor override.
+
+**Remaining validation.** Collect independent instructor-scored examples before making claims about grading accuracy. The classroom test used a scripted decision. The broader live document regression run encountered provider errors during summary or chat. These paths passed offline. The assessment UI has build coverage only.
+
+### Stabilization after Phase 4
+
+- [x] Keep transcript scrolling inside its panel and show video alongside it from 640 CSS pixels.
+- [x] Clear invalid startup sessions and distinguish backend lookup failures from authentication failures.
+- [x] Retry transient generation failures once, preserve failed chat questions and test selection-scoped search recovery.
+- [ ] Rerun the full live PDF workflow when Gemini availability improves. The latest run passed summary and chat and failed at written question generation with HTTP 503.
 
 ## Phase 5 — Multi-agent AI system
 
