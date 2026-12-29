@@ -2,7 +2,9 @@ import os
 import logging
 import json
 from fastapi.responses import StreamingResponse
-from workflows import stream_chat, provider_status
+from agents import Review, Coaching
+from supervisor import StudyRequest, dispatch, stream_chat
+from workflows import provider_status, trace_id
 from asyncio import to_thread
 from retrieval import IndexRequest, IndexMiss, index_source, Search, Scope, NO_EVIDENCE, retrieve, remove
 import secrets
@@ -13,7 +15,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from documents import read_pdf
 
-from workflows import Written, Submission, grade, Chat, InvalidOutput, Quiz, Transcript, Unavailable, normalize, run
+from workflows import Written, Submission, Chat, InvalidOutput, Quiz, Transcript, Unavailable, normalize
 
 
 load_dotenv(Path(__file__).with_name(".env"))
@@ -25,7 +27,20 @@ def authenticate(authorization: str = Header(default="")):
         raise HTTPException(401, "Invalid service credentials")
 
 
-app = FastAPI(dependencies=[Depends(authenticate)], docs_url=None, redoc_url=None, openapi_url=None)
+async def study_trace(x_study_trace: str = Header(default="")):
+    from uuid import UUID
+    try:
+        value = str(UUID(x_study_trace))
+    except ValueError:
+        value = "-"
+    token = trace_id.set(value)
+    try:
+        yield
+    finally:
+        trace_id.reset(token)
+
+
+app = FastAPI(dependencies=[Depends(authenticate), Depends(study_trace)], docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.get("/ai/health")
@@ -51,17 +66,22 @@ async def extract_pdf(request: Request):
         raise HTTPException(422, str(exc)) from None
 
 
-async def respond(data: Transcript | Submission):
+async def respond(data: Transcript | Submission | StudyRequest | Review):
     if isinstance(data, Transcript) and sum(len(s.text) for s in data.segments) > 500_000:
         raise HTTPException(413, "Transcript exceeds processing limit")
     try:
-        return await grade(data) if isinstance(data, Submission) else await run(data)
+        return await dispatch(data)
     except InvalidOutput:
         raise HTTPException(502, "Invalid model response") from None
     except TimeoutError:
         raise HTTPException(504, "Model timed out") from None
     except Unavailable as exc:
         raise HTTPException(exc.status, "Model unavailable") from None
+
+
+@app.post("/ai/supervisor/plan")
+async def plan(data: StudyRequest):
+    return await respond(data)
 
 
 @app.post("/ai/summary/generate")
@@ -142,4 +162,14 @@ async def written(data: Written):
 
 @app.post("/ai/quiz/grade")
 async def evaluate(data: Submission):
+    return await respond(data)
+
+
+@app.post("/ai/agents/revise")
+async def revise(data: Review):
+    return await respond(data)
+
+
+@app.post("/ai/agents/recommend")
+async def recommend(data: Coaching):
     return await respond(data)

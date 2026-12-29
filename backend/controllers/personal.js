@@ -14,6 +14,8 @@ function personalVideo(id, userId) {
   return Video.findOne({ _id: id, uploadedBy: userId, mode: 'personal' });
 }
 
+exports.personalVideo = personalVideo;
+
 exports.getVideo = async (req, res) => {
   try {
     const video = await personalVideo(req.params.videoId, req.user.id);
@@ -234,6 +236,7 @@ exports.deleteVideo = async (req, res) => {
     await QuizAttempt.deleteMany({ quizId: { $in: quizIds } });
     await Quiz.deleteMany({ videoId });
     await ChatSession.deleteMany({ videoId });
+    await require('../models/StudyWorkflow').deleteMany({ videoId });
     await LearningSource.deleteOne({ _id: video._id });
 
     // Delete the video

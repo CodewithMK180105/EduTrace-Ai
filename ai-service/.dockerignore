@@ -1,7 +1,9 @@
 *
 !requirements.txt
+!agents.py
 !documents.py
 !main.py
 !retrieval.py
 !workflows.py
+!supervisor.py
 !Dockerfile

@@ -1,0 +1,238 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(240px, 1fr);
+  gap: clamp(28px, 6vw, 84px);
+  align-items: start;
+  margin: 32px auto;
+  max-width: 1060px;
+}
+.stack,
+.thread,
+.recent {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stack h2,
+.recent h2,
+.thread h2 {
+  font-size: 1.17rem;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.stack label {
+  display: grid;
+  gap: 9px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  min-width: 0;
+}
+.stack :is(input, textarea, select) {
+  font: inherit;
+  font-weight: 400;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  min-width: 0;
+  width: 100%;
+  line-height: 1.55;
+}
+.stack textarea {
+  resize: vertical;
+  min-height: 100px;
+}
+.stack textarea:focus {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 10px;
+}
+.examples,
+.recent a {
+  display: grid;
+  gap: 8px;
+  padding: 18px 0;
+  border-top: 1px solid var(--border-color);
+}
+.examples button,
+.recent h2,
+.source,
+.source a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.examples button {
+  background: none;
+  border: 0;
+  color: var(--accent-primary);
+  text-align: left;
+  padding: 5px 0;
+  font: inherit;
+  cursor: pointer;
+}
+.examples svg {
+  flex: none;
+}
+.recent {
+  padding-left: 28px;
+  border-left: 1px solid var(--border-color);
+}
+.recent a {
+  gap: 6px;
+  padding: 14px 0 0;
+}
+.recent strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.recent a:hover strong,
+.examples button:hover {
+  text-decoration: underline;
+}
+.goal {
+  align-self: flex-end;
+  max-width: 94%;
+  padding: 14px 20px;
+  border-radius: 14px 14px 2px 14px;
+  background: var(--sage);
+  color: var(--text-primary);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.thread {
+  max-width: 780px;
+  margin: auto;
+  padding-bottom: 64px;
+}
+.thread h1 {
+  font-size: clamp(24px, 4vw, 34px);
+  line-height: 1.24;
+}
+.thread progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent-primary);
+}
+.plan {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.plan > li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 15px;
+  position: relative;
+  padding: 4px 0 25px;
+}
+.plan > li:not(:last-child):before {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 36px;
+  bottom: -4px;
+  width: 1px;
+  background: var(--border-color);
+}
+.plan > li > span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  font-weight: 650;
+  background: var(--sage);
+  border-radius: 50%;
+  color: var(--accent-primary);
+}
+.plan > li[aria-current] > span {
+  background: var(--accent-primary);
+  color: var(--on-accent);
+}
+.plan > li > div,
+.thread article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: 4px;
+  min-width: 0;
+  line-height: 1.65;
+}
+.thread article {
+  border-top: 1px solid var(--border-color);
+  padding: 14px 0;
+  width: 100%;
+}
+.thread h3 {
+  font-size: 1rem;
+}
+.thread ul {
+  list-style: disc;
+  padding-left: 20px;
+}
+.thread p {
+  white-space: pre-wrap;
+}
+.thread [data-future='true'],
+.thread article p,
+.recent p,
+.source {
+  color: var(--text-secondary);
+}
+.source {
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+}
+.thread summary {
+  cursor: pointer;
+  color: var(--accent-primary);
+}
+.thread details {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.thread details p {
+  padding: 12px;
+  background: var(--bg-secondary);
+}
+.review {
+  margin: 16px 0;
+}
+@media (max-width: 760px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recent {
+    padding: 22px 0;
+    border: 0;
+    border-top: 1px solid var(--border-color);
+  }
+  .plan > li {
+    gap: 10px;
+  }
+}
+
+.fields {
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+}
+.fields label:first-child {
+  grid-column: 1/-1;
+}
+.stack .plan > li > div {
+  align-items: stretch;
+}
+.thread .plan > li > div > div[role='status'] {
+  width: 100%;
+}

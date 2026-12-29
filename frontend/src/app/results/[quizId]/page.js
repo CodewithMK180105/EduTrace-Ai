@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Download } from 'lucide-react';
+import { ReviewPlan } from '@/app/doubt-solver/Assistant';
 import api from '@/lib/api';
 import { useCoins } from '@/context/CoinsContext';
 import { Loader, Button } from '@/components/ui/Button';
@@ -107,6 +108,7 @@ export default function QuizResultsPage() {
       {results.title && <p className="page-header">{results.title}
         {results.completedAt && ' · ' + new Date(results.completedAt).toLocaleString()}
       </p>}
+      <ReviewPlan workflow={searchParams.get('workflow')} quizId={quizId} attemptId={attemptId}/>
       <div className="stats">
         <div>
           <small>Overall score</small>

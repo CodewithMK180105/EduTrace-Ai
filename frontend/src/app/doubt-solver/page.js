@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Access, useResource } from '@/components/ui/Workspace';
 import { Loader } from '@/components/ui/Button';
 import ChatInterface from '@/components/chat/ChatInterface';
+import Assistant from './Assistant';
 import { Video } from 'lucide-react';
 
 function Tutor() {
@@ -16,7 +17,6 @@ function Tutor() {
   return (
     <>
       <div className="page-header">
-        <h1 className="page-title">Ask AI</h1>
         <p>
           Choose a class lecture or open a document in{' '}
           <Link href="/personal" className="text-link">
@@ -61,9 +61,21 @@ function Tutor() {
   );
 }
 export default function Page() {
+  const [classes, setClasses] = useState(false);
   return (
     <Access role="student">
-      <Tutor />
+      <div className="between page-header">
+        <h1 className="page-title">Ask AI</h1>
+        <div className="segmented" style={{ whiteSpace: 'nowrap' }}>
+          <button aria-pressed={!classes} onClick={() => setClasses(false)}>
+            Study plans
+          </button>
+          <button aria-pressed={classes} onClick={() => setClasses(true)}>
+            Class chat
+          </button>
+        </div>
+      </div>
+      {classes ? <Tutor /> : <Assistant />}
     </Access>
   );
 }

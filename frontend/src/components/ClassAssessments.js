@@ -1,3 +1,4 @@
+import Dropdown from '@/components/ui/Select';
 import { useState, useEffect, useCallback } from 'react';
 import AssessmentSettings, { defaults } from './AssessmentSettings';
 import { Loader, Button } from '@/components/ui/Button';
@@ -54,13 +55,12 @@ export default function ClassAssessments({ classroom, setClassroom }) {
               );
             }}
           >
-            <select aria-label="Lecture" value={video} onChange={(e) => setVideo(e.target.value)}>
-              {classroom.videos.map((v) => (
-                <option key={v._id} value={v._id}>
-                  {v.title}
-                </option>
-              ))}
-            </select>
+            <Dropdown
+              label="Lecture"
+              value={video}
+              onChange={setVideo}
+              options={classroom.videos.map((v) => [v._id, v.title])}
+            />
             <div className={s.row}>
               <label>
                 Start in seconds

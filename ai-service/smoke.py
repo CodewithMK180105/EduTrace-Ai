@@ -5,17 +5,28 @@ import os
 from pathlib import Path
 import secrets
 import socket
+import re
 import subprocess
 import sys
 
 import uvicorn
 
 import workflows
+import supervisor
+import agents
 import retrieval
 from main import app
 
 
 async def fixture(schema, messages):
+    if schema is supervisor.Plan:
+        return schema(steps=["assess", "evaluate", "revise"], count=1, difficulty="hard")
+    if schema is agents.Cards:
+        return schema(cards=[dict(index=0, explanation="FIFO removes the oldest entry.",
+                                  practice="Which entry leaves first after A then B?")])
+    if schema is agents.NextActivity:
+        return schema(index=0, activity="practice", reason="Review queue order.",
+                      instruction="Trace three arrivals.")
     if schema is workflows.Summary:
         return schema(text="A queue follows FIFO.", source=0,
                       topics=[dict(topic="Order", description="Queues process arrivals in order.",
@@ -31,6 +42,11 @@ async def fixture(schema, messages):
             criteria=[dict(index=0, score=2, feedback="Names FIFO"),
                       dict(index=1, score=0.5, feedback="Order is incomplete")])])
     if schema is workflows.Questions:
+        if re.search(r"Write exactly 5 distinct hard MCQs", messages[0][1]):
+            return schema(mcqs=[dict(question=f"After enqueueing {n}, {n+1}, {n+2} and removing once, which is next?",
+                options=[str(n+1), str(n), str(n+2), "Empty"], correctAnswer="A",
+                explanation="FIFO removes the first arrival first.", source=0, topic="Queues")
+                for n in range(5)])
         return schema(mcqs=[{
             "question": "Which policy removes the oldest entry first?",
             "options": ["FIFO", "LIFO", "Random", "LFU"], "correctAnswer": "A",

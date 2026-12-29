@@ -1,3 +1,4 @@
+const workflowTrace = require('./workflowTrace');
 const axios = require('axios');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -40,7 +41,7 @@ async function request(route, data, onPreview) {
       responseType: onPreview ? 'stream' : 'json',
       params: onPreview ? { stream: true } : undefined,
       baseURL: process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000',
-      headers: { Authorization: 'Bearer ' + token, ...(Buffer.isBuffer(data) && { 'Content-Type': 'application/pdf' }) },
+      headers: { ...workflowTrace.headers(), Authorization: 'Bearer ' + token, ...(Buffer.isBuffer(data) && { 'Content-Type': 'application/pdf' }) },
       method: data ? 'POST' : 'GET', data,
       timeout: Number(process.env.AI_CLIENT_TIMEOUT_MS) || 130000,
       maxRedirects: 0
@@ -261,3 +262,6 @@ exports.written = async (video, settings) => {
 };
 
 exports.grade = async (responses, language) => (await request('quiz/grade', { responses, language })).grades;
+
+exports.plan = question => request('supervisor/plan', { question });
+exports.guidance = (action, data) => request('agents/' + action, data);

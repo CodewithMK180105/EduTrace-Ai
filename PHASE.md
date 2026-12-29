@@ -16,7 +16,7 @@ Keep Next.js, Express, and MongoDB. Express remains responsible for authenticati
 | 3 | PDFs and selective learning | v2.1 | 6–9 |
 | 3.5 | Infrastructure and performance optimization | v2.1 | Complete |
 | 4 | Advanced assessments | v2.2 MVP | Implemented |
-| 5 | AI agents | v2.3 | 6–9 |
+| 5 | AI agents | v2.3 | Implemented through 5.5 |
 | 6 | Voice tutor and viva | v2.3 | 6–9 |
 | 7 | Personalized learning | v2.4 | 7–10 |
 | 8 | Model Context Protocol (MCP) | v2.5 | 5–8 |
@@ -185,9 +185,61 @@ Coordinate existing services through a shared LangGraph workflow.
 | Revision assistant | Prepare targeted review material |
 | Learning coach | Recommend the next learning activity |
 
-- [ ] Define shared state, intent routing, conditional transitions, and permission-checked tools.
-- [ ] Persist checkpoints so workflows can pause for student submissions or instructor approval and resume afterward.
-- [ ] Add execution limits, tracing, error recovery, and tests for multi-step requests.
+### Phase 5.1 — Shared LangGraph architecture and supervisor
+
+**Implemented.** Restart FastAPI or rebuild its image to load the supervisor.
+
+- [x] Share typed request, route, streaming mode and result state across a bounded graph.
+- [x] Route existing authorized requests to tutoring, summaries, MCQs, written questions and grading. Preserve streaming, evidence and endpoint response formats.
+- [x] Add a service-only planning endpoint for ordered study intents, question count and difficulty. Reject route overrides. A plan cannot invoke tools.
+- [x] Test access, routing, malformed plans, timeouts, streaming and existing workflows.
+
+Live Gemini generated the expected assessment, evaluation and revision plan for five hard SQL questions. This verified planning only. The Python suite and offline HTTP smoke checks use fixtures.
+
+### Phase 5.2 — Specialized AI agents
+
+**Implemented.** Restart Express and FastAPI or rebuild the service images.
+
+- [x] Route tutoring, summaries, assessment generation and evaluation through specialist nodes using the existing generation and grading services.
+- [x] Add revision cards with practice prompts and a coach that recommends one next activity. Link advice to saved questions and page or video citations.
+- [x] Resolve explicit actions against authorized personal selections or quiz attempts in Express. Recheck publication, enrollment and ownership. Keep private grading inputs out of advice and student responses.
+- [x] Verify invalid references, duplicate submission, instructor corrections and revoked enrollment with fixtures.
+
+Individual specialist endpoints run one action. The Phase 5.3 workflow API can sequence approved actions. Both offline smoke suites passed. Live Gemini generated one revision card and a practice recommendation from a synthetic queue question.
+
+### Phase 5.3 — Persistent memory and resumable workflows
+
+**Implemented in Express and MongoDB.** Restart the backend. No new provider or credentials are needed.
+
+- [x] Persist each owner's approved steps, selection, results, position, quiz and attempt references.
+- [x] Pause for student submission and for unresolved instructor reviews of uncertain classroom answers.
+- [x] Resume on explicit request after authorization. Reuse the quiz, normal submission and reward ledger.
+- [x] Recover expired worker leases and invalidate advice after grade corrections.
+
+Verified with disposable MongoDB and simulated model outputs, including a simulated interrupted quiz insert. No live Atlas or Gemini requests were used for this phase. The Phase 5.4 interface uses these endpoints.
+
+### Phase 5.4 — Unified AI interface
+
+**Implemented.** Open Ask AI → Study plans, or choose Plan in a Library material after selecting a passage, pages or a time interval. Class chat remains available.
+
+- [x] Accept a study goal, request clarification and preview ordered steps before approval.
+- [x] Let students choose question type, count and difficulty. Save the approved goal and material title.
+- [x] Show progress, pauses and cited feedback in a saved thread. Preserve the plan link through the existing assessment and results screens.
+- [x] Resume from saved plans and start a review for a specific completed result. Show instructor review status, retry controls and source excerpts.
+
+Verification passed with 14 fixture Chrome tests, 30 backend tests, the production build and the offline document integration suite. Live provider verification remains separate.
+
+### Phase 5.5 — Testing, performance and recovery
+
+**Implemented.** Phase 5 is complete. Phase 6 voice and Phase 7 adaptive learning can now proceed independently.
+
+- [x] Test multi-step requests, interruption, permission changes, concurrent sessions and duplicate resumes.
+- [x] Measure generation latency and token use, add privacy-safe tracing and verify workflow limits and recovery.
+- [x] Reduce saved-plan data reads, renew active leases and bound transient retries for planning and revision guidance.
+
+The offline five-question fixture restored a draft, submitted it, identified the missed question and resumed just the interrupted coaching step. The trace-enabled run took 199.7 ms. Completed-plan reads over 20 requests had p50 9.5 ms and p95 13.5 ms on local MongoDB.
+
+The first live synthetic Gemini check stopped on a revision 503. After retry handling was added, a fresh run passed planning, five hard SQL questions and a revision card in 13.05 seconds with 535 input and 610 output tokens reported for that successful run. Transient retries were verified with fixtures. No production load test or live Atlas workflow was run.
 
 **Done when** a student can request five difficult questions, submit answers later, and receive targeted explanations in the same workflow.
 
@@ -248,3 +300,7 @@ Coordinate existing services through a shared LangGraph workflow.
 Implemented topic explanations, cited key points, definitions and takeaways for PDFs and lectures. Added fit-to-width reading, zoom, page navigation and a separate text view.
 
 Local checks passed with 27 backend, 17 Python and 11 Chrome tests, production build and fixture smoke checks including documents. Browser tests used simulated accounts and a generated two-page PDF. Live Gemini checks on synthetic SQL pages and captions returned four and five cited topics respectively. The original 59-page document was not tested.
+
+## Interface follow-up - Dropdown menus
+
+All frontend select fields now use the shared Radix Select component with themed pop-up menus. The production build and 15 fixture Chrome tests passed, including mobile keyboard navigation, focus restoration, question type changes and the default exam timer. No backend changes were required for the dropdown update.

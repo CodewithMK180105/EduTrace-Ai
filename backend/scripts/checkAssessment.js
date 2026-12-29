@@ -41,6 +41,12 @@ module.exports = async (base, owner, peer, room, video) => {
   const submissions = await Promise.allSettled([1,2].map(() => call(path + '/submit', peer, late)));
   assert.equal(submissions.filter(s => s.status === 'fulfilled').length, 1);
   assert.match(submissions.find(s => s.status === 'rejected').reason.message, /returned 40[49]/);
+  const workflows = '/personal/workflows';
+  const { workflow } = await call(workflows, peer, { requestId: 'review-' + quiz._id,
+    quizId: quiz._id, steps: ['evaluate', 'recommend'] });
+  const resume = workflows + '/' + workflow.id + '/resume';
+  assert.equal((await call(resume, peer, {})).workflow.status, 'awaiting_review');
+  await call(resume, owner, {}, 'POST', 404);
   const pending = await call('/quiz/history', peer);
   assert.equal(pending.attempts.length, 1);
   assert.equal(pending.attempts[0].provisional, true);
@@ -72,12 +78,33 @@ module.exports = async (base, owner, peer, room, video) => {
   const updated = await call('/quiz/history', peer);
   assert.equal(updated.attempts[0].totalScore, 33);
   assert.equal(updated.attempts[0].provisional, false);
+  const coach = path + '/agents/' + attemptId + '/recommend';
+  if (process.env.ASSESSMENT_FIXTURE) {
+    const finished = (await call(resume, peer, {})).workflow;
+    assert.equal(finished.status, 'completed');
+    assert.equal(finished.outputs.evaluate.totalScore, 33);
+    assert.equal(finished.outputs.recommend.activity.citation.startTime, 10);
+    await call(edit, owner, { ...decision, version: 2, score: 3 }, 'PUT');
+    const changed = (await call(workflows + '/' + workflow.id, peer)).workflow;
+    assert.equal(changed.status, 'ready');
+    assert.deepEqual(changed.outputs, {});
+    const refreshed = (await call(resume, peer, {})).workflow;
+    assert.equal(refreshed.outputs.evaluate.totalScore, 50);
+    await call(edit, owner, { ...decision, version: 3 }, 'PUT');
+    console.log('Instructor pause, corrected scores and stale workflow invalidation passed');
+    const { activity } = await call(coach, peer, {});
+    assert.equal(activity.citation.startTime, 10);
+    await call(coach, owner, {}, 'POST', 404);
+  }
   const after = await User.findById(peer.id);
   assert.equal(after.averageScore, 33);
   assert.equal(after.quizzesTaken, 1);
   assert.equal(after.coins, before.coins);
   await require('../models/Classroom').updateOne({ _id: room.id }, { $pull: { students: peer._id } });
   assert.deepEqual((await call('/quiz/history', peer)).attempts, []);
+  await call(coach, peer, {}, 'POST', 404);
+  await call(resume, peer, {}, 'POST', 404);
+  assert.deepEqual((await call(workflows, peer)).workflows, []);
   console.log('Result history reflects grading and enrollment changes');
   console.log('Timed video selection, concurrent attempts, review permissions, override and reward reconciliation passed');
 };

@@ -25,17 +25,22 @@ function classroomAccess(ownerOnly) {
 exports.classOwner = classroomAccess(true);
 exports.classMember = classroomAccess(false);
 
-exports.quizAccess = async (req, res, next) => {
-  const { quizId } = req.params;
-  if (!isObjectIdOrHexString(quizId)) return missing(res, 'Quiz');
-  const quiz = await Quiz.findById(quizId);
-  if (!quiz?.isPublished) return missing(res, 'Quiz');
+exports.authorizedQuiz = async (quizId, userId, projection) => {
+  if (!isObjectIdOrHexString(quizId)) return null;
+  const quiz = await Quiz.findById(quizId, projection);
+  if (!quiz?.isPublished) return null;
   if (quiz.classroomId) {
-    const enrolled = await Classroom.exists({ _id: quiz.classroomId, students: req.user.id });
-    if (!enrolled) return missing(res, 'Quiz');
-  } else if (quiz.mode === 'college' || String(quiz.createdBy) !== req.user.id) {
-    return missing(res, 'Quiz');
+    const enrolled = await Classroom.exists({ _id: quiz.classroomId, students: userId });
+    if (!enrolled) return null;
+  } else if (quiz.mode === 'college' || String(quiz.createdBy) !== userId) {
+    return null;
   }
+  return quiz;
+};
+
+exports.quizAccess = async (req, res, next) => {
+  const quiz = await exports.authorizedQuiz(req.params.quizId, req.user.id);
+  if (!quiz) return missing(res, 'Quiz');
   req.quiz = quiz;
   next();
 };

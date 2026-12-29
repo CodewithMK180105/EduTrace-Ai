@@ -6,7 +6,7 @@ EduTrace supports YouTube lectures, text PDFs, summaries, contextual chat, selec
 
 ## Current state
 
-**Phase 4 is implemented. Phase 5 is next. Phase 3 is implemented in Personal Learning. A live SerpApi request returned 402 captions. The fresh development database is separate from the old data. Phase 0 remains open.** Use [PHASE.md](PHASE.md) for the completion checklist and [DECISIONS.md](DECISIONS.md) for architectural decisions. Update this summary when implementation, verification, or the next priority changes.
+**Phase 5 is implemented through 5.5. Phase 6 voice is next. Phase 7 can proceed independently. Phase 3 is implemented in Personal Learning. A live SerpApi request returned 402 captions. The fresh development database is separate from the old data. Phase 0 remains open.** Use [PHASE.md](PHASE.md) for the completion checklist and [DECISIONS.md](DECISIONS.md) for architectural decisions. Update this summary when implementation, verification, or the next priority changes.
 
 | Area | Current implementation |
 | --- | --- |
@@ -20,7 +20,7 @@ EduTrace supports YouTube lectures, text PDFs, summaries, contextual chat, selec
 
 ## Verification
 
-The latest local checks passed 27 backend tests, 17 Python tests, 11 Chrome UI tests, the Next.js production build, Docker Compose configuration validation, and the [offline smoke test](ai-service/smoke.py). The smoke test runs Express and FastAPI over HTTP, with a synthetic transcript, simulated model, and in-memory persistence. It covers submission through grading and rewards.
+The latest local checks passed 31 backend tests, 45 Python tests, 15 Chrome UI tests, the Next.js production build, Docker Compose configuration validation, and the [offline smoke test](ai-service/smoke.py). The smoke test runs Express and FastAPI over HTTP, with a synthetic transcript, simulated model, and in-memory persistence. It covers submission through grading and rewards.
 
 The live Gemini run also passed summary generation, two chat turns, quiz generation, grading, rewards and results with synthetic content and in-memory persistence. A live [retrieval check](ai-service/check_retrieval.py) cited 01:12:00 on a synthetic 90-minute timeline and rejected an unrelated question. A [disposable MongoDB check](backend/scripts/checkSources.js) verified repeatable backfill, quiz references, personal and classroom history isolation, and enrollment revocation. A live YouTube transcript was retrieved separately. Docker container startup remains unverified. Application data was not bulk migrated. See the [service instructions](ai-service/README.md) for setup and testing. The supported quiz flow starts in Personal Learning. The legacy /test page still references an unrelated missing endpoint.
 
@@ -81,3 +81,31 @@ Phase 0 remains open pending these checks. Phase 1 proceeded with the required F
 ## Study notes and PDF reading
 
 Restart FastAPI, Express and the frontend after updating. Open Library, choose a material and select Summary. Use Generate detailed summary once on older brief summaries. Whole-material notes are saved. A page range, highlighted passage or video interval produces separate notes. PDF mode renders the original one page at a time. Text mode supports passage selection.
+
+## Phase 5.1 supervisor
+
+The private FastAPI service now routes generation, streaming chat and grading through [supervisor.py](ai-service/supervisor.py). Restart that service after updating. Express now exposes free-text planning to authenticated users. It does not yet execute sequences or save sessions. The Python tests and both offline smoke suites cover local behavior. One live Gemini check verified a synthetic three-step plan. No frontend changes were needed.
+
+## Phase 5.2 specialists
+
+Restart Express and FastAPI. The [agent API](ai-service/README.md) accepts a plan request and individual actions. Tutor and assessment generation use personal materials. Evaluation uses the existing submission transaction and reward checks. Revision and coaching read completed personal or classroom attempts after access checks. They do not save sessions or issue rewards. The Phase 5.2 run passed 29 backend and 41 Python tests and both offline smoke suites. Live Gemini checks used a synthetic queue item for revision and coaching. Browser checks predate this backend-only phase.
+
+## Phase 5.3 workflow checkpoints
+
+Restart Express. Use the [workflow endpoints](ai-service/README.md#persistent-study-workflows) under /api/personal/workflows. A plan becomes durable only after explicit creation. Resume advances to the next pause or completion. The quiz submission and instructor review routes remain authoritative. A grade correction hides old grade-dependent results until resume. Deleting personal material removes its workflows.
+
+Local verification passed 30 backend tests, 41 Python tests and both offline smoke suites. Disposable MongoDB fixtures exercised concurrent creation, active and expired leases, simulated interruption after quiz insertion, draft and submission reuse, instructor corrections, access revocation and deletion. No live provider, deployment restart or browser test was performed for Phase 5.3.
+
+## Phase 5.4 unified AI interface
+
+Restart Express and refresh the frontend. Ask AI includes study plans and class chat. Library selections can start a plan. Reports link back to the originating plan or start a new attempt-specific review. A saved plan shows the last checkpoint until the learner requests continuation.
+
+The production frontend build, 14 Chrome tests with simulated APIs, 30 backend tests and the offline document integration suite with disposable MongoDB passed. Browser coverage includes clarification, selected PDF pages, written question settings, quiz submission, resuming from a report, waiting for review and retrying. Live Gemini and Atlas were not exercised in this phase.
+
+## Phase 5.5 reliability and measurements
+
+Restart Express and FastAPI. Optional backend setting EDUTRACE_WORKFLOW_TRACE=1 enables request timing logs. See [measurement instructions](ai-service/README.md#phase-55-checks-and-telemetry). Phase 5.5 passed 31 backend, 45 Python and 14 fixture Chrome tests and both offline smoke suites. The initial live Gemini revision failed with 503. The successful rerun of the synthetic planner, quiz and revision check took 13.05 seconds and reported 1,145 tokens. See PHASE.md for separate offline timing and coverage. No new services or keys were added.
+
+## Interface follow-up - Dropdown menus
+
+All frontend select fields now use the shared Radix Select component with themed pop-up menus. The production build and 15 fixture Chrome tests passed, including mobile keyboard navigation, focus restoration, question type changes and the default exam timer. No backend changes were required for the dropdown update.

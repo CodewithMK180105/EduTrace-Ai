@@ -326,6 +326,26 @@ test('PDF text and preview follow the same page without duplicate keys', async (
   await page.screenshot({ path: test.info().outputPath('reader.png') });
   await page.setViewportSize({ width: 390, height: 840 });
   await fits(page);
+  await button('Page 1 only').click();
+  await button('Plan').click();
+  await page.route('**/api/personal/agents/plan', (r) =>
+    r.fulfill({ json: { plan: { steps: ['assess'], count: 3, difficulty: 'medium' } } }),
+  );
+  await page.route('**/api/personal/workflows', (r) =>
+    r.fulfill({ status: 409, json: { message: 'Already saved' } }),
+  );
+  await page.getByLabel('What would you like to learn?').fill('Quiz me');
+  await button('Preview plan').click();
+  await page.getByRole('combobox', { name: 'Question type' }).click();
+  await page.getByRole('option', { name: 'Short answer' }).click();
+  const posted = page.waitForRequest('**/api/personal/workflows');
+  await button('Start plan').click();
+  expect((await posted).postDataJSON()).toMatchObject({
+    selection: { pages: [1] },
+    numMCQs: 0,
+    short: 3,
+  });
+  await fits(page);
   expect(warnings).toEqual([]);
 });
 
@@ -354,4 +374,217 @@ test('Upgrade a brief video summary and reveal timestamp evidence', async ({ pag
   await expect(page.getByRole('button', { name: '00:00:00 - 00:00:30' })).toBeVisible();
   await page.getByText('Source excerpt').click();
   await expect(page.locator('blockquote')).toContainText('First in');
+});
+
+test('Plan approval, assessment, return from results and cited review', async ({ page }, info) => {
+  await signedIn(page, 'student');
+  const base = '**/api/personal/workflows';
+  let run = 0;
+  const goal = 'One difficult question then review my mistakes';
+  const flow = {
+    id: 'flow1',
+    goal,
+    title: 'Queues and stacks',
+    videoId: 'v1',
+    steps: ['assess', 'evaluate', 'revise'],
+    remaining: ['assess', 'evaluate', 'revise'],
+    status: 'ready',
+    outputs: {},
+    updatedAt: '2026-01-02',
+  };
+  await page.route('**/api/personal/agents/plan', (r) =>
+    r.fulfill({
+      json: {
+        plan:
+          r.request().postDataJSON().question === goal
+            ? { steps: ['assess', 'revise'], count: 1, difficulty: 'hard' }
+            : { steps: ['clarify'] },
+      },
+    }),
+  );
+  await page.route(base, (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: { workflows: run ? [flow] : [] } });
+    expect(r.request().postDataJSON()).toMatchObject({
+      goal,
+      numMCQs: 1,
+      videoId: 'v1',
+      steps: flow.steps,
+      difficulty: 'hard',
+    });
+    return r.fulfill({ json: { workflow: flow } });
+  });
+  await page.route(base + '/flow1', (r) => r.fulfill({ json: { workflow: flow } }));
+  await page.route(base + '/flow1/resume', (r) => {
+    run++;
+    if (run === 1)
+      Object.assign(flow, {
+        status: 'awaiting_submission',
+        quizId: 'demo',
+        remaining: ['evaluate', 'revise'],
+        outputs: { assess: { quizId: 'demo' } },
+      });
+    else
+      Object.assign(flow, {
+        status: 'completed',
+        attemptId: 'a1',
+        remaining: [],
+        outputs: {
+          ...flow.outputs,
+          evaluate: { totalScore: 100 },
+          revise: {
+            cards: [
+              {
+                questionId: 'q1',
+                topic: 'Queues',
+                explanation: 'Keep arrival order.',
+                practice: 'Trace the queue.',
+                citation: { startTime: 22, evidence: 'FIFO' },
+              },
+            ],
+          },
+        },
+      });
+    return r.fulfill({ json: { workflow: flow } });
+  });
+  const quiz = {
+    title: 'Queue practice',
+    format: 'practice',
+    difficulty: 'hard',
+    language: 'English',
+    mcqMarks: 1,
+    mcqs: [
+      {
+        _id: 'q1',
+        question: 'Queue order?',
+        options: [
+          { label: 'A', text: 'FIFO' },
+          { label: 'B', text: 'LIFO' },
+        ],
+      },
+    ],
+    shortAnswerQuestions: [],
+  };
+  const results = {
+    totalScore: 100,
+    quizId: 'demo',
+    videoId: 'v1',
+    sections: [],
+    topics: [],
+    written: [],
+    detailedResults: [],
+  };
+  await page.route('**/api/quiz/demo/**', (r) =>
+    r.fulfill({ json: { success: true, attempt: { attemptId: 'a1', quiz }, results } }),
+  );
+  await page.goto('/doubt-solver');
+  await page.getByLabel('What would you like to learn?').fill('Help');
+  await page.getByText('Preview plan').click();
+  await expect(page.getByText(/Which concept/)).toBeVisible();
+  await page.getByLabel('What would you like to learn?').fill(goal);
+  await page.getByText('Preview plan').click();
+  await expect(page.getByRole('combobox', { name: 'Difficulty' })).toHaveText('Hard');
+  await page.screenshot({ path: info.outputPath('plan.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fits(page);
+  await page.getByText('Start plan', { exact: true }).click();
+  await page.getByText('Open assessment', { exact: true }).click();
+  await page.getByText('A. FIFO').click();
+  await page.getByText('Submit assessment', { exact: true }).click();
+  await page.getByRole('dialog').getByText('Submit', { exact: true }).click();
+  await page.getByText('Continue study plan').click();
+  await expect(page.getByText('Trace the queue.')).toBeVisible();
+  await expect(page.getByText('0:22')).toHaveAttribute('href', '/personal/video/v1?t=22');
+  await fits(page);
+  await page.reload();
+  await expect(page.getByText('3 of 3 complete')).toBeVisible();
+  expect(run).toBe(2);
+  await page.getByText('Start another plan').click();
+  await expect(page.getByText(goal)).toBeVisible();
+});
+
+test('Saved classroom plan waits for instructor and retries safely', async ({ page }) => {
+  await signedIn(page, 'student');
+  const flow = {
+    id: 'class1',
+    classroomId: 'c1',
+    steps: ['evaluate'],
+    remaining: ['evaluate'],
+    status: 'awaiting_review',
+    outputs: {},
+  };
+  await page.route('**/api/personal/workflows/class1', (r) => r.fulfill({ json: { workflow: flow } }));
+  let retry = false;
+  await page.route('**/api/personal/workflows/class1/resume', (r) => {
+    if (!retry) {
+      retry = true;
+      return r.fulfill({ status: 409, json: { message: 'Plan already running' } });
+    }
+    return r.fulfill({
+      json: {
+        workflow: {
+          ...flow,
+          quizId: 'demo',
+          attemptId: 'a1',
+          status: 'completed',
+          remaining: [],
+          outputs: { evaluate: { totalScore: 83 } },
+        },
+      },
+    });
+  });
+  await page.goto('/doubt-solver/class1');
+  await page.getByText('Check review').click();
+  await expect(page.getByText('Plan already running')).toBeVisible();
+  await page.getByText('Retry', { exact: true }).click();
+  await expect(page.getByText('83%')).toBeVisible();
+});
+
+test('Review from results binds the selected attempt', async ({ page }) => {
+  await signedIn(page, 'student');
+  const results = {
+    totalScore: 70,
+    videoId: 'v1',
+    sections: [],
+    topics: [],
+    written: [],
+    detailedResults: [],
+  };
+  await page.route('**/api/quiz/demo/results/a2', (r) =>
+    r.fulfill({ json: { success: true, results } }),
+  );
+  await page.route('**/api/personal/workflows', (r) =>
+    r.fulfill({ status: 409, json: { message: 'Already saved' } }),
+  );
+  await page.goto('/results/demo?attemptId=a2');
+  const request = page.waitForRequest('**/api/personal/workflows');
+  await page.getByText('Review with AI').click();
+  expect((await request).postDataJSON()).toMatchObject({
+    quizId: 'demo',
+    attemptId: 'a2',
+    steps: ['evaluate', 'revise', 'recommend'],
+  });
+  await expect(page.getByText('Already saved')).toBeVisible();
+});
+
+test('Themed dropdowns support keyboard selection and Escape on mobile', async ({page}, info) => {
+  await signedIn(page, 'student');
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/personal/video/v1');
+  const difficulty = page.getByRole('combobox', {name:'Difficulty'});
+  await expect(difficulty).toHaveText('Medium');
+  await difficulty.press('Enter');
+  await expect(page.getByRole('option',{name:'Hard'})).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(difficulty).toHaveText('Hard');
+  await page.getByLabel('Use dark theme').click();
+  await difficulty.click();
+  await expect(page.getByRole('option',{name:'Hard'})).toHaveAttribute('data-state','checked');
+  await page.screenshot({path:info.outputPath('dropdown.png')});
+  await fits(page);
+  await page.keyboard.press('Escape');
+  await expect(difficulty).toBeFocused();
+  await page.getByRole('combobox',{name:'Mode'}).click();
+  await page.getByRole('option',{name:'Exam'}).click();
+  await expect(page.getByLabel('Minutes')).toHaveValue('30');
 });

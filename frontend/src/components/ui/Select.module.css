@@ -1,0 +1,91 @@
+.trigger,
+.menu {
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 450;
+  line-height: 1.4;
+}
+.trigger,
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+.trigger {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 11px 13px;
+  transition: border-color .16s, box-shadow .16s;
+}
+.trigger > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trigger svg {
+  flex: none;
+  color: var(--text-secondary);
+  transition: transform .16s;
+}
+.trigger[data-placeholder] { color: var(--text-secondary); }
+.trigger:hover { border-color: var(--accent-primary); }
+.trigger:focus-visible,
+.trigger[data-state='open'] {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 18%, transparent);
+}
+.trigger[data-state='open'] svg {
+  transform: rotate(180deg);
+  color: var(--accent-primary);
+}
+.menu {
+  z-index: 200;
+  width: max(168px, var(--radix-select-trigger-width));
+  max-width: calc(100vw - 24px);
+  max-height: min(340px, var(--radix-select-content-available-height));
+  overflow: hidden;
+  box-shadow: 0 10px 32px #071e1821, 0 2px 6px #071e180d;
+  transform-origin: var(--radix-select-content-transform-origin);
+}
+.items { padding: 5px; }
+.item {
+  padding: 9px 10px;
+  min-height: 40px;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.item[data-state='checked'] {
+  background: var(--sage);
+  color: var(--accent-primary);
+  font-weight: 650;
+}
+.item[data-highlighted] {
+  background: var(--accent-primary);
+  color: var(--on-accent);
+}
+.item svg { display: block; }
+.scroll {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  color: var(--accent-primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .menu { animation: reveal .14s ease-out; }
+}
+@keyframes reveal {
+  from { opacity: 0; transform: scale(.98); }
+}
+@media (forced-colors: active) {
+  .item[data-highlighted], .trigger:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+}

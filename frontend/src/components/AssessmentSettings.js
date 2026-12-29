@@ -1,3 +1,4 @@
+import Dropdown from '@/components/ui/Select';
 import s from '@/app/personal/study.module.css';
 
 export const defaults = {
@@ -16,8 +17,8 @@ export const defaults = {
 
 export default function AssessmentSettings({ value, onChange }) {
   function field(key, label, options) {
-    const update = (e) => {
-      const next = { ...value, [key]: options ? e.target.value : Number(e.target.value) };
+    const update = (input) => {
+      const next = { ...value, [key]: options ? input : Number(input) };
       if (key === 'format' && next.format === 'exam' && !next.timeLimit) next.timeLimit = 30;
       onChange(next);
     };
@@ -25,13 +26,7 @@ export default function AssessmentSettings({ value, onChange }) {
       <label>
         {label}
         {options ? (
-          <select value={value[key]} onChange={update} style={{ width: '100%', marginTop: 6 }}>
-            {options.map((o) => (
-              <option key={o} value={o}>
-                {o[0].toUpperCase() + o.slice(1)}
-              </option>
-            ))}
-          </select>
+          <Dropdown label={label} value={value[key]} options={options} onChange={update} />
         ) : (
           <input
             type="number"
@@ -39,7 +34,7 @@ export default function AssessmentSettings({ value, onChange }) {
             max={key === 'timeLimit' ? 180 : key === 'numMCQs' ? 25 : key === 'writtenMarks' ? 20 : 10}
             value={value[key]}
             onFocus={(e) => e.target.select()}
-            onChange={update}
+            onChange={(e) => update(e.target.value)}
           />
         )}
       </label>

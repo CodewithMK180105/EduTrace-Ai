@@ -8,6 +8,17 @@ import { Loader, Button } from '@/components/ui/Button';
 import api from '@/lib/api';
 import s from '../../study.module.css';
 
+function report(quizId, attemptId) {
+  const plan = new URLSearchParams(window.location.search).get('workflow');
+  return (
+    '/results/' +
+    quizId +
+    '?attemptId=' +
+    attemptId +
+    (plan ? '&workflow=' + encodeURIComponent(plan) : '')
+  );
+}
+
 function payload(attempt, answers) {
   const rows = (questions, key) =>
     questions.filter((q) => answers[q._id]).map((q) => ({ questionId: q._id, [key]: answers[q._id] }));
@@ -40,8 +51,7 @@ export default function QuizTakingPage() {
       .post(base + '/start', {})
       .then(({ data }) => {
         if (!active) return;
-        if (data.alreadyCompleted)
-          return router.replace('/results/' + quizId + '?attemptId=' + data.attemptId);
+        if (data.alreadyCompleted) return router.replace(report(quizId, data.attemptId));
         const a = data.attempt;
         const restored = {};
         for (const row of a.draft?.mcqAnswers || []) restored[row.questionId] = row.selectedAnswer;
@@ -67,7 +77,7 @@ export default function QuizTakingPage() {
     try {
       await saves.current;
       await api.post(base + '/submit', payload(attempt, latest.current));
-      router.replace('/results/' + quizId + '?attemptId=' + attempt.attemptId);
+      router.replace(report(quizId, attempt.attemptId));
     } catch (err) {
       locked.current = false;
       setBusy(false);

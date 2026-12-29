@@ -1,4 +1,5 @@
 'use client';
+import Dropdown from '@/components/ui/Select';
 import { useEffect, useRef, useState } from 'react';
 import { Loader } from '@/components/ui/Button';
 import dynamic from 'next/dynamic';
@@ -178,6 +179,7 @@ export function Reader({ source, page, setPage, onChange }) {
     };
   }, [source._id]);
 
+  const chapterIndex = source.chapters?.findIndex((c) => range === c.start + '-' + c.end);
   function choose(value) {
     setRange(value);
     setPassage('');
@@ -320,16 +322,18 @@ export function Reader({ source, page, setPage, onChange }) {
             onChange={(e) => choose(e.target.value)}
           />
           {source.chapters?.length > 0 && (
-            <select aria-label="Select chapter" value="" onChange={(e) => choose(e.target.value)}>
-              <option value="" disabled>
-                Choose a chapter
-              </option>
-              {source.chapters.map((c, i) => (
-                <option key={c.start + '-' + i} value={c.start + '-' + c.end}>
-                  {c.title} · pp. {c.start}–{c.end}
-                </option>
-              ))}
-            </select>
+            <Dropdown
+              label="Select chapter"
+              placeholder="Choose a chapter"
+              value={chapterIndex >= 0 ? String(chapterIndex) : ''}
+              onChange={(index) => {
+                const chapter = source.chapters[Number(index)];
+                choose(chapter.start + '-' + chapter.end);
+              }}
+              options={source.chapters.map((c, i) => [
+                String(i), c.title + ' \u00b7 pp. ' + c.start + '\u2013' + c.end,
+              ])}
+            />
           )}
         </div>
         {notice && <p role="alert">{notice}</p>}

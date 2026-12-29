@@ -4,6 +4,19 @@ const documents = require('../controllers/documents');
 const { submitVideo, generateQuiz, generateSummaryAndDoubts, getVideo, getPersonalHistory, generateTranscript, deleteVideo } = require('../controllers/personal');
 const { protect } = require('../middleware/auth');
 
+const { trace } = require('../services/workflowTrace');
+const workflows = require('../controllers/workflows');
+router.post('/workflows', protect, trace('create'), workflows.create);
+router.get('/workflows', protect, trace('list'), workflows.list);
+router.get('/workflows/:id', protect, trace('get'), workflows.get);
+router.post('/workflows/:id/resume', protect, trace('resume'), workflows.resume);
+
+const agents = require('../controllers/agents');
+router.post('/agents/plan', protect, trace('plan'), agents.plan);
+for (const action of ['explain', 'summarize', 'assess']) {
+  router.post('/agents/' + action, protect, trace(action), agents.study(action));
+}
+
 router.post('/video', protect, submitVideo);
 router.post('/pdf', protect, express.raw({ type: 'application/pdf', limit: '8mb', inflate: false }), documents.upload);
 router.get('/pdf/:id/file', protect, documents.file);

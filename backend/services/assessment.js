@@ -5,7 +5,7 @@ function check(ok, message = 'Invalid assessment settings.') {
   if (!ok) throw new SelectionError(message);
 }
 
-exports.build = async (video, body) => {
+exports.settings = body => {
   const { numMCQs = 10, short = 0, long = 0, scenario = 0, mcqMarks = 1,
     writtenMarks = 5, timeLimit = 0, format = 'practice', difficulty = 'medium',
     bloom = 'understand', language = 'English' } = body;
@@ -21,6 +21,12 @@ exports.build = async (video, body) => {
     && ['remember', 'understand', 'apply', 'analyze', 'evaluate', 'create'].includes(bloom)
     && ['English', 'Spanish', 'French', 'German', 'Portuguese'].includes(language));
   const kinds = ['short', 'long', 'scenario'].flatMap(k => Array(body[k] ?? 0).fill(k));
+  return { numMCQs, kinds, writtenMarks, language, bloom, difficulty, format, timeLimit, mcqMarks };
+};
+
+exports.build = async (video, body) => {
+  const { numMCQs, kinds, writtenMarks, language, bloom, difficulty, format, timeLimit, mcqMarks } = exports.settings(body);
+  const count = kinds.length;
   const [mcqs, shortAnswerQuestions] = await Promise.all([
     numMCQs ? ai.generateQuiz(video, numMCQs, difficulty, { language, bloom }) : [],
     count ? ai.written(video, { language, bloom, difficulty, kinds, marks: writtenMarks }) : []

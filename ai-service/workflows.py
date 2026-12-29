@@ -1,5 +1,7 @@
 """Structured generation with bounded retries and source-derived citations."""
 import asyncio
+from contextvars import ContextVar
+from time import perf_counter
 import json
 import logging
 import os
@@ -12,6 +14,7 @@ from langchain_core.exceptions import OutputParserException
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field, ValidationError
 
+trace_id = ContextVar("study_trace", default="-")
 log = logging.getLogger("uvicorn.error")
 
 
@@ -131,6 +134,13 @@ def provider_status(exc):
     return None
 
 
+async def retry_transient(exc, attempt):
+    status = provider_status(exc)
+    if attempt or status not in (429, 500, 502, 503, 504):
+        raise Unavailable(429 if status == 429 else 503) from None
+    await asyncio.sleep(1.5)
+
+
 def normalize(data: Transcript):
     segments = sorted(data.segments, key=lambda s: s.startTime)
     for segment in segments:
@@ -169,10 +179,17 @@ async def incremental(messages, size):
 async def generate(schema, messages):
     timeout = float(os.getenv("AI_TIMEOUT_SECONDS", "60"))
     chain = chat_model().with_structured_output(schema, method="json_schema", include_raw=True)
-    result = await asyncio.wait_for(chain.ainvoke(messages), timeout=timeout)
-    usage = result["raw"].usage_metadata or {}
-    log.info("generation type=%s input_tokens=%s output_tokens=%s",
-             schema.__name__, usage.get("input_tokens"), usage.get("output_tokens"))
+    started = perf_counter()
+    usage = {}
+    outcome = "failed"
+    try:
+        result = await asyncio.wait_for(chain.ainvoke(messages), timeout=timeout)
+        usage = result["raw"].usage_metadata or {}
+        outcome = "invalid" if result["parsing_error"] or result["parsed"] is None else "parsed"
+    finally:
+        log.info("generation trace=%s type=%s outcome=%s duration_ms=%d input_tokens=%s output_tokens=%s",
+                 trace_id.get(), schema.__name__, outcome, round((perf_counter() - started) * 1000),
+                 usage.get("input_tokens"), usage.get("output_tokens"))
     if result["parsing_error"] or result["parsed"] is None:
         log.warning("Structured output rejected: %s, finish=%s",
                     type(result["parsing_error"]).__name__,
@@ -258,10 +275,7 @@ async def draft(state: State):
         except Exception as exc:
             status = provider_status(exc)
             log.warning("Generation %s failed: %s status=%s", schema.__name__, type(exc).__name__, status)
-            if attempt == 0 and status in (429, 500, 502, 503, 504):
-                await asyncio.sleep(1.5)
-                continue
-            raise Unavailable(429 if status == 429 else 503) from None
+            await retry_transient(exc, attempt)
     return {"output": output, "attempts": state["attempts"] + 1}
 
 
@@ -333,16 +347,6 @@ def cited(data, output):
 async def run(data: Transcript):
     result = await workflow.ainvoke({"data": data})
     return cited(data, result["output"])
-
-
-async def stream_chat(data: Chat):
-    async for mode, value in workflow.astream(
-        {"data": data, "stream": True}, stream_mode=["custom", "values"], version="v1"
-    ):
-        if mode == "custom":
-            yield value
-        elif value.get("valid"):
-            yield {"result": cited(data, value["output"])}
 
 
 class Response(BaseModel):

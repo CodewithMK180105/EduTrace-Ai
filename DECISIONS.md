@@ -113,3 +113,33 @@ Read completed attempts without starting a quiz or applying rewards. Return summ
 ## D019 - Cited study notes and local PDF rendering
 
 Keep the overview compatible with existing summaries. Version the generation cache and upgrade saved brief summaries on demand. Validate topic depth against input length and require spread across thirds for longer inputs with at least six segments. Collapse verbatim evidence under each topic. Render protected PDF bytes locally with React PDF and its bundled PDF.js worker. Keep the text view for selection and preview failures.
+
+## D020 - Separate intent planning from execution
+
+Route authenticated operations by exact validated request type. This avoids another model call for existing tools and prevents chat text from switching to grading. Express retains ownership, membership and selection checks. Free-text planning uses the approved Gemini configuration and returns a constrained sequence with optional question settings. Treat every proposed step as untrusted and reauthorize before future execution. Keep this graph request-scoped until Phase 5.3.
+
+## D021 - Explicit specialist actions and grounded guidance
+
+Expose each specialist as an authenticated action. A proposed plan grants no permissions. Reuse the existing assessment and submission handlers to keep scoring, deadlines and reward accounting consistent. Express chooses up to five missed questions by lowest fraction earned, or up to five extension questions for a perfect attempt. Use current instructor feedback when reviewed. Only send question, topic, evidence, score, maximum, feedback, provisional status and language to the guidance model. Validate returned indices and attach question IDs and citations on the server. Recompute guidance on request so enrollment changes and corrections take effect.
+
+## D022 - Durable workflows at the authorization boundary
+
+Keep LangGraph specialist calls request-scoped. Express owns durable checkpoints in MongoDB alongside the quiz, attempt and membership records it must reauthorize. Save approved steps and learner-facing results, excluding private grading inputs and credentials. Resume explicitly to avoid background generation or submitting a draft on behalf of a learner.
+
+Enforce a unique owner and requestId pair. Reserve the quiz ID before generation, use an insert-only upsert and fence checkpoint writes with a renewable three-minute lease token and cursor. A crash can require repeating an unfinished model call. Reuse the existing attempt and versioned reward ledger. Compare gradeVersion on read and resume to suppress superseded evaluations and advice.
+
+## D023 - Approved study plans and attempt-specific reviews
+
+Keep the existing quiz and result screens for timing, draft saving, submission and grades. Carry the workflow ID through those screens so the student can continue the same thread. Reading a saved thread is passive. Only explicit start, continue or retry actions call resume. The browser defaults to five medium multiple-choice questions when the planner supplies no settings. The preview allows changes before creation.
+
+Save the student's goal and server-resolved title for the plan list. Verify a supplied result attempt against its owner, quiz and completed status before pinning it to a workflow. Return cited excerpts for revision and coaching. Personal references open the reader or player and classroom evidence stays in the authorized thread.
+
+## D024 - Bounded execution and local workflow measurements
+
+Correlate Express requests and structured model calls with random per-request IDs. Exclude app record IDs, request paths, credentials and study content from these traces. Keep server request logging opt-in. Report unavailable usage as unknown. Separate provider measurements from offline read timing.
+
+Limit concurrent permission checks to four plans per batch and omit transcripts and private quiz details when only metadata is needed. Renew active leases without moving the cursor. Recheck the lease before inserting an assessment and retain the original insert-only quiz ID. Planning and guidance can retry transient provider statuses once. Guidance shares its two-call limit between schema errors and provider retries. Explicit resume handles exhausted retries using the last successful checkpoint.
+
+## D025 - Shared dropdown menus
+
+Use Radix Select for study material, question type, difficulty, Bloom’s level, language, mode, lecture and chapter choices. Render menus in a portal to avoid clipping in reader panels. Reuse the theme colors and Lucide icons. Keep visible labels, keyboard navigation, typeahead and a checkmark for selection. Keep existing option values for API submissions.

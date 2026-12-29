@@ -43,7 +43,8 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 app.use(helmet());
-app.use(morgan('dev'));
+// Traced study requests use operation labels instead of URL paths containing record IDs.
+app.use(morgan('dev', { skip: (_req, res) => res.hasHeader('X-Study-Trace') }));
 
 // Basic route
 app.get('/', (req, res) => {
