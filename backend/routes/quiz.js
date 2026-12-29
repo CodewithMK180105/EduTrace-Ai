@@ -4,6 +4,7 @@ const router = express.Router();
 const { protect } = require('../middleware/auth');
 const { startQuizAttempt, submitQuizAttempt, getQuizResults, downloadQuizPDF, generateQuizImagePDF } = require('../controllers/quiz');
 
+router.get('/history', protect, require('../controllers/quiz').history);
 router.post('/:quizId/start', protect, quizAccess, startQuizAttempt);
 router.put('/:quizId/draft', protect, quizAccess, openAttempt, require('../controllers/quiz').saveDraft);
 router.post('/:quizId/submit', protect, quizAccess, openAttempt, submitQuizAttempt);

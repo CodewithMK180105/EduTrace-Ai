@@ -1,6 +1,13 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  /* config options here */
+  devIndicators: false,
+  async redirects() {
+    return [{
+      source: '/personal/quiz/:quizId/results',
+      destination: '/results/:quizId',
+      permanent: false,
+    }];
+  },
   reactCompiler: true,
 };
 

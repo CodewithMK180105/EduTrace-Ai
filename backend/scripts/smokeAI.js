@@ -69,7 +69,8 @@ async function run() {
     const videoId = video._id;
     const { summary } = await call('/personal/generate-summary', { videoId });
     assert.ok(summary.summaryCitation.evidence);
-    console.log('Summary passed');
+    assert.ok(summary.keyTopics.length && summary.takeaways.length);
+    console.log('Structured summary passed');
     const chat = await call('/chat/' + videoId, { question: 'Which item is removed first from a queue?' });
     assert.ok(chat.response.evidence.length && chat.response.mainAnswer);
     const followup = await call('/chat/' + videoId, { sessionId: chat.sessionId, question: 'How about a stack?' });

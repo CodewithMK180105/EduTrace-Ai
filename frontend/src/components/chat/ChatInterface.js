@@ -1,365 +1,261 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Send, MessageSquare, User, Bot, AlertCircle, Quote, Clock, Sparkles } from 'lucide-react';
+import { Send, BookOpen, MessagesSquare, LoaderCircle, Clock } from 'lucide-react';
+import { Button, Loader } from '@/components/ui/Button';
 import api from '@/lib/api';
 
 export default function ChatInterface({ videoId, selection, onPage }) {
-    return <LectureChat key={videoId} videoId={videoId} selection={selection} onPage={onPage} />;
+  return <LectureChat key={videoId} videoId={videoId} selection={selection} onPage={onPage} />;
 }
 
 function LectureChat({ videoId, selection, onPage }) {
-    const [historyError, setHistoryError] = useState(false);
-    const [messages, setMessages] = useState([]);
-    const [preview, setPreview] = useState('');
-    const [input, setInput] = useState('');
-    const [loading, setLoading] = useState(false);
-    const [historyLoading, setHistoryLoading] = useState(true);
-    const [sessionId, setSessionId] = useState(null);
-    const [youtubeVideoId, setYoutubeVideoId] = useState(null);
-    const messagesEndRef = useRef(null);
+  const [historyError, setHistoryError] = useState(false);
+  const [messages, setMessages] = useState([]);
+  const [preview, setPreview] = useState('');
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [sessionId, setSessionId] = useState(null);
+  const [youtubeVideoId, setYoutubeVideoId] = useState(null);
+  const messagesEndRef = useRef(null);
 
-    const convertTimestampToSeconds = (timestamp) => {
-        if (!timestamp || typeof timestamp !== 'string') return 0;
-        
-        const parts = timestamp.split(':');
-        if (parts.length === 3) {
-            // HH:MM:SS format
-            const hours = parseInt(parts[0]) || 0;
-            const minutes = parseInt(parts[1]) || 0;
-            const seconds = parseInt(parts[2]) || 0;
-            return hours * 3600 + minutes * 60 + seconds;
-        } else if (parts.length === 2) {
-            // MM:SS format
-            const minutes = parseInt(parts[0]) || 0;
-            const seconds = parseInt(parts[1]) || 0;
-            return minutes * 60 + seconds;
-        } else {
-            // Invalid format
-            return 0;
-        }
-    };
+  const convertTimestampToSeconds = (timestamp) => {
+    if (!timestamp || typeof timestamp !== 'string') return 0;
 
-    const extractFirstTimestamp = (timestampRange) => {
-        if (!timestampRange) return '';
-        // Handle multiple timestamp ranges separated by comma
-        const firstRange = timestampRange.split(',')[0].trim();
-        // Extract only the start time (before the dash)
-        return firstRange.split('-')[0].trim();
-    };
-
-    const extractAllTimestamps = (timestampRange) => {
-        if (!timestampRange) return [];
-        
-        // Split by comma to get multiple ranges
-        const ranges = timestampRange.split(',').map(range => range.trim());
-        // Extract start times from each range
-        return ranges.map(range => {
-            const startTime = range.split('-')[0].trim();
-            const seconds = convertTimestampToSeconds(startTime);
-            
-            return {
-                display: startTime,
-                seconds: seconds
-            };
-        });
-    };
-
-    const scrollToBottom = () => {
-        const list = messagesEndRef.current?.parentElement;
-        list?.scrollTo({ top: list.scrollHeight });
-    };
-
-    useEffect(() => {
-        if (!videoId) return;
-        const controller = new AbortController();
-        api.post('/chat/' + videoId + '/history', { selection }, { signal: controller.signal })
-            .then(({ data }) => {
-                const latest = data.sessions[0];
-                setYoutubeVideoId(data.youtubeVideoId);
-                setSessionId(latest?._id || null);
-                setMessages(latest?.messages || []);
-            })
-            .catch(() => {
-                if (!controller.signal.aborted) setHistoryError(true);
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setHistoryLoading(false);
-            });
-        return () => controller.abort();
-    }, [videoId, selection]);
-
-    useEffect(() => {
-        scrollToBottom();
-    }, [messages, historyLoading, preview]);
-
-    const handleSend = async (e) => {
-        e.preventDefault();
-        if (!input.trim() || historyLoading || loading || !videoId) return;
-
-        const userQuestion = input.trim();
-        setInput('');
-        setLoading(true);
-
-        // Optimistically add user message
-        const tempUserMsg = { role: 'user', content: userQuestion, timestamp: new Date() };
-        setMessages((prev) => [...prev, tempUserMsg]);
-
-        try {
-            const { data } = await api.post('/chat/' + videoId, {
-                question: userQuestion, selection, sessionId
-            }, {
-                adapter: 'fetch', responseType: 'stream',
-                headers: { Accept: 'application/x-ndjson' }
-            });
-            const reader = data.pipeThrough(new TextDecoderStream()).getReader();
-            let buffer = '';
-            while (true) {
-                const { value, done } = await reader.read();
-                if (done) throw new Error('Incomplete chat response');
-                buffer += value;
-                const lines = buffer.split('\n');
-                buffer = lines.pop();
-                for (const line of lines) {
-                    if (!line) continue;
-                    const event = JSON.parse(line);
-                    if (event.error) throw Object.assign(new Error(), { chatMessage: event.error });
-                    if (event.preview) setPreview(event.preview);
-                    if (event.success) {
-                        setSessionId(event.sessionId);
-                        setMessages(prev => [...prev, event.response]);
-                        return;
-                    }
-                }
-            }
-        } catch (error) {
-            let detail = error.response?.data;
-            if (detail?.getReader) {
-                try { detail = await new Response(detail).json(); } catch { detail = null; }
-            }
-            const message = error.response?.status === 401 ? 'Session expired. Sign in again.' :
-                detail?.message || error.chatMessage || 'Could not complete the answer. Please retry.';
-            setInput(userQuestion);
-            setMessages(prev => [...prev.filter(m => m !== tempUserMsg),
-                { role: 'assistant', shortAnswer: 'Unable to answer', mainAnswer: message, timestamp: new Date() }]);
-        } finally {
-            setPreview('');
-            setLoading(false);
-        }
-    };
-
-    const getConfidenceColor = (level) => {
-        switch (level) {
-            case 'high': return 'var(--success)';
-            case 'medium': return 'var(--warning)';
-            case 'low': return 'var(--danger)';
-            default: return 'var(--accent-primary)';
-        }
-    };
-
-    if (!videoId) {
-        return (
-            <div className="glass-panel" style={{ height: '500px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', border: '1px dashed var(--border-color)' }}>
-                <MessageSquare size={48} style={{ opacity: 0.2, marginBottom: '1rem' }} />
-                <p style={{ color: 'var(--text-secondary)' }}>Select a lecture to start chatting with your AI Doubt Resolver.</p>
-            </div>
-        );
+    const parts = timestamp.split(':');
+    if (parts.length === 3) {
+      // HH:MM:SS format
+      const hours = parseInt(parts[0]) || 0;
+      const minutes = parseInt(parts[1]) || 0;
+      const seconds = parseInt(parts[2]) || 0;
+      return hours * 3600 + minutes * 60 + seconds;
+    } else if (parts.length === 2) {
+      // MM:SS format
+      const minutes = parseInt(parts[0]) || 0;
+      const seconds = parseInt(parts[1]) || 0;
+      return minutes * 60 + seconds;
+    } else {
+      // Invalid format
+      return 0;
     }
+  };
 
-    return (
-        <div className="glass-panel" style={{ height: '600px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            {/* Header */}
-            <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div style={{ background: 'rgba(99, 102, 241, 0.1)', color: 'var(--accent-primary)', padding: '0.5rem', borderRadius: 'var(--radius-md)' }}>
-                    <Sparkles size={20} />
-                </div>
-                <div>
-                    <h3 style={{ fontSize: '1rem' }}>AI Doubt Resolver</h3>
-                    <p style={{ fontSize: '0.75rem', color: 'var(--success)' }}>{historyLoading ? 'Opening chat…' : historyError ? 'History unavailable' : 'Ask about the selected material'}</p>
-                </div>
-            </div>
+  const extractAllTimestamps = (timestampRange) => {
+    if (!timestampRange) return [];
 
-            {/* Messages */}
-            <div style={{ flex: 1, overflowY: 'auto', padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                {historyLoading ? (
-                    <div style={{ textAlign: 'center', opacity: 0.5, marginTop: '2rem' }}>Loading conversation history...</div>
-                ) : messages.length === 0 ? (
-                    <div style={{ textAlign: 'center', marginTop: '2rem' }}>
-                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>{historyError ? 'Unable to load earlier messages. Refresh to retry.' : 'Ask a question about this material.'}</p>
-                    </div>
-                ) : (
-                    messages.map((msg, idx) => (
-                        <div key={idx} style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start'
-                        }}>
-                            <div style={{ display: 'flex', gap: '0.75rem', maxWidth: '85%', flexDirection: msg.role === 'user' ? 'row-reverse' : 'row' }}>
-                                <div style={{
-                                    width: '32px',
-                                    height: '32px',
-                                    borderRadius: '50%',
-                                    flexShrink: 0,
-                                    background: msg.role === 'user' ? 'var(--bg-tertiary)' : 'var(--accent-gradient)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center'
-                                }}>
-                                    {msg.role === 'user' ? <User size={16} /> : <Bot size={16} />}
-                                </div>
+    // Split by comma to get multiple ranges
+    const ranges = timestampRange.split(',').map((range) => range.trim());
+    // Extract start times from each range
+    return ranges.map((range) => {
+      const startTime = range.split('-')[0].trim();
+      const seconds = convertTimestampToSeconds(startTime);
 
-                                <div style={{
-                                    padding: msg.role === 'user' ? '0.75rem 1rem' : '1.25rem',
-                                    borderRadius: 'var(--radius-lg)',
-                                    background: msg.role === 'user' ? 'var(--accent-primary)' : 'var(--bg-tertiary)',
-                                    color: 'white',
-                                    border: msg.role === 'assistant' ? '1px solid var(--border-color)' : 'none',
-                                    boxShadow: msg.role === 'assistant' && msg.confidenceLevel ? `0 0 15px ${getConfidenceColor(msg.confidenceLevel)}20` : 'none',
-                                    position: 'relative'
-                                }}>
-                                    {msg.role === 'user' ? (
-                                        <p style={{ fontSize: '0.95rem' }}>{msg.content}</p>
-                                    ) : (
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                                            {/* Confidence level at top right */}
-                                            {msg.confidenceLevel && (
-                                                <div style={{ 
-                                                    position: 'absolute', 
-                                                    top: '0.75rem', 
-                                                    right: '0.75rem',
-                                                    display: 'flex', 
-                                                    alignItems: 'center', 
-                                                    gap: '0.5rem',
-                                                    background: 'rgba(0,0,0,0.3)',
-                                                    padding: '0.25rem 0.5rem',
-                                                    borderRadius: 'var(--radius-sm)'
-                                                }}>
-                                                    <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: getConfidenceColor(msg.confidenceLevel) }}></div>
-                                                    <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: '600' }}>{msg.confidenceLevel.toUpperCase()}</span>
-                                                </div>
-                                            )}
-                                            {msg.shortAnswer && (
-                                                <div style={{ fontSize: '1rem', fontWeight: '600', color: 'var(--accent-primary)', borderLeft: '2px solid var(--accent-primary)', paddingLeft: '0.75rem' }}>
-                                                    {msg.shortAnswer}
-                                                </div>
-                                            )}
+      return {
+        display: startTime,
+        seconds: seconds,
+      };
+    });
+  };
 
-                                            <div style={{ fontSize: '0.95rem', color: 'var(--text-primary)', lineHeight: '1.6' }}>
-                                                {msg.mainAnswer}
-                                            </div>
+  const scrollToBottom = () => {
+    const list = messagesEndRef.current?.parentElement;
+    list?.scrollTo({ top: list.scrollHeight });
+  };
 
-                                            {msg.evidence && msg.evidence.length > 0 && (
-                                                <div style={{ marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                                                    <p style={{ fontSize: '0.75rem', fontWeight: 'bold', textTransform: 'uppercase', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                                        <Quote size={12} /> Source evidence
-                                                    </p>
-                                                    
-                                                    {/* Display video title at the top of evidence section */}
-                                                    {msg.youtubeVideoTitle && (
-                                                        <div style={{ background: 'rgba(99, 102, 241, 0.1)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', marginBottom: '0.5rem' }}>
-                                                            <span style={{ fontSize: '0.8rem', fontWeight: '500', color: 'var(--accent-primary)' }}>
-                                                                <strong>Source</strong> {msg.youtubeVideoTitle}
-                                                            </span>
-                                                        </div>
-                                                    )}
-                                                    
-                                                    {/* Display all timestamps from timestampRange */}
-                                                    {msg.timestampRange && youtubeVideoId && (
-                                                        <div style={{ background: 'rgba(99, 102, 241, 0.1)', padding: '0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', marginBottom: '0.5rem' }}>
-                                                            <p style={{ fontSize: '0.75rem', fontWeight: 'bold', textTransform: 'uppercase', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                                                                <Clock size={12} /> Relevant Timestamps
-                                                            </p>
-                                                            {extractAllTimestamps(msg.timestampRange).map((ts, tsIdx) => (
-                                                                <div key={tsIdx} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.25rem' }}>
-                                                                    <a
-                                                                        href={`https://www.youtube.com/watch?v=${encodeURIComponent(youtubeVideoId)}&t=${ts.seconds}s`}
-                                                                        target="_blank"
-                                                                        rel="noopener noreferrer"
-                                                                        style={{ color: 'var(--accent-primary)', textDecoration: 'underline', fontSize: '0.75rem' }}
-                                                                    >
-                                                                        {ts.display}
-                                                                    </a>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                    
-                                                     {msg.evidence[0].pageNumber && onPage && <button className="btn btn-secondary"
-                                                        onClick={() => onPage(msg.evidence[0].pageNumber)}>
-                                                        Go to page {msg.evidence[0].pageNumber}
-                                                    </button>}
-                                                    {msg.evidence.map((ev, eIdx) => (
-                                                        <div key={eIdx} style={{ background: 'rgba(255,255,255,0.03)', padding: '0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
-                                                            <p style={{ fontSize: '0.85rem', fontStyle: 'italic', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>"{ev.transcriptExcerpt}"</p>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                            <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.4rem', marginLeft: msg.role === 'user' ? '0' : '40px', marginRight: msg.role === 'user' ? '40px' : '0' }}>
-                                {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </span>
-                        </div>
-                    ))
-                )}
-                {loading && <div role="status" style={{whiteSpace:'pre-wrap', lineHeight:1.6, padding:'1rem'}}>
-                    {preview || 'Finding relevant passages…'}
-                </div>}
-                <div ref={messagesEndRef} />
-            </div>
+  useEffect(() => {
+    if (!videoId) return;
+    const controller = new AbortController();
+    api
+      .post('/chat/' + videoId + '/history', { selection }, { signal: controller.signal })
+      .then(({ data }) => {
+        const latest = data.sessions[0];
+        setYoutubeVideoId(data.youtubeVideoId);
+        setSessionId(latest?._id || null);
+        setMessages(latest?.messages || []);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setHistoryError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setHistoryLoading(false);
+      });
+    return () => controller.abort();
+  }, [videoId, selection]);
 
-            {/* Input Area */}
-            <div style={{ padding: '1.5rem', borderTop: '1px solid var(--border-color)', background: 'rgba(0,0,0,0.2)', zIndex: 10 }}>
-                <form onSubmit={handleSend} style={{ display: 'flex', gap: '0.75rem' }}>
-                    <div style={{ flex: 1, position: 'relative' }}>
-                        <input
-                            type="text"
-                            className="input-field"
-                            placeholder="Type your question here..."
-                            value={input}
-                            onChange={(e) => setInput(e.target.value)}
-                            disabled={historyLoading || loading || !videoId}
-                            style={{ paddingRight: '1rem', width: '100%', height: '48px' }}
-                        />
-                    </div>
-                    <button
-                        type="submit"
-                        className="btn btn-primary"
-                        disabled={historyLoading || loading || !input.trim() || !videoId}
-                        style={{
-                            height: '48px',
-                            padding: '0 1.5rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.5rem',
-                            minWidth: '100px'
-                        }}
-                    >
-                        {loading ? (
-                            <div className="spinner" style={{ width: '18px', height: '18px', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: 'white', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }}></div>
-                        ) : (
-                            <>
-                                <span>Send</span>
-                                <Send size={16} />
-                            </>
-                        )}
-                    </button>
-                </form>
-                <div style={{ display: 'flex', justifyContent: 'center', marginTop: '0.75rem' }}>
-                    <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <AlertCircle size={12} /> Powered by AI transcript analysis.
-                    </p>
-                </div>
-            </div>
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages, historyLoading, preview]);
 
-            <style jsx>{`
-        @keyframes spin {
-          to { transform: rotate(360deg); }
+  const handleSend = async (e) => {
+    e.preventDefault();
+    if (!input.trim() || historyLoading || loading || !videoId) return;
+
+    const userQuestion = input.trim();
+    setInput('');
+    setLoading(true);
+
+    // Optimistically add user message
+    const tempUserMsg = { role: 'user', content: userQuestion, timestamp: new Date() };
+    setMessages((prev) => [...prev, tempUserMsg]);
+
+    try {
+      const { data } = await api.post(
+        '/chat/' + videoId,
+        {
+          question: userQuestion,
+          selection,
+          sessionId,
+        },
+        {
+          adapter: 'fetch',
+          responseType: 'stream',
+          headers: { Accept: 'application/x-ndjson' },
+        },
+      );
+      const reader = data.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error('Incomplete chat response');
+        buffer += value;
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line) continue;
+          const event = JSON.parse(line);
+          if (event.error) throw Object.assign(new Error(), { chatMessage: event.error });
+          if (event.preview) setPreview(event.preview);
+          if (event.success) {
+            setSessionId(event.sessionId);
+            setMessages((prev) => [...prev, event.response]);
+            return;
+          }
         }
-      `}</style>
-        </div>
-    );
+      }
+    } catch (error) {
+      let detail = error.response?.data;
+      if (detail?.getReader) {
+        try {
+          detail = await new Response(detail).json();
+        } catch {
+          detail = null;
+        }
+      }
+      const message =
+        error.response?.status === 401
+          ? 'Session expired. Sign in again.'
+          : detail?.message || error.chatMessage || 'Could not complete the answer. Please retry.';
+      setInput(userQuestion);
+      setMessages((prev) => [
+        ...prev.filter((m) => m !== tempUserMsg),
+        {
+          role: 'assistant',
+          shortAnswer: 'Unable to answer',
+          mainAnswer: message,
+          timestamp: new Date(),
+        },
+      ]);
+    } finally {
+      setPreview('');
+      setLoading(false);
+    }
+  };
+
+  return (
+    <section className="chat">
+      <header className="actions">
+        <MessagesSquare size={20} />
+        <h3>Study chat</h3>
+      </header>
+      <div className="messages" role="log">
+        {historyLoading ? (
+          <Loader label="Loading conversation" />
+        ) : (
+          !messages.length && (
+            <p>
+              {historyError
+                ? 'Unable to load earlier messages. Refresh to retry.'
+                : 'What would you like to understand better?'}
+            </p>
+          )
+        )}
+        {messages.map((msg, i) => (
+          <article key={i} className={msg.role === 'user' ? 'question' : 'answer'}>
+            <small>
+              {msg.role === 'user' ? 'You' : 'EduTrace'} ·{' '}
+              {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </small>
+            {msg.shortAnswer && <strong>{msg.shortAnswer}</strong>}
+            <p>{msg.content || msg.mainAnswer}</p>
+            {!!msg.evidence?.length && (
+              <details>
+                <summary>
+                  <BookOpen size={15} /> Source{' '}
+                  {msg.confidenceLevel && ' · ' + msg.confidenceLevel + ' confidence'}
+                </summary>
+                {msg.youtubeVideoTitle && <small>{msg.youtubeVideoTitle}</small>}
+                {msg.evidence.map((ev, n) => (
+                  <div key={n}>
+                    <blockquote>{ev.transcriptExcerpt}</blockquote>
+                    {ev.pageNumber && onPage && (
+                      <button className="text-link" onClick={() => onPage(ev.pageNumber)}>
+                        Page {ev.pageNumber}
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {msg.timestampRange &&
+                  youtubeVideoId &&
+                  extractAllTimestamps(msg.timestampRange).map((ts, n) => (
+                    <a
+                      key={n}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-link"
+                      href={
+                        'https://www.youtube.com/watch?v=' +
+                        encodeURIComponent(youtubeVideoId) +
+                        '&t=' +
+                        ts.seconds +
+                        's'
+                      }
+                    >
+                      <Clock size={15} /> {ts.display}{' '}
+                    </a>
+                  ))}
+              </details>
+            )}
+          </article>
+        ))}
+        {loading && (
+          <div role="status" className="answer">
+            {preview || (
+              <>
+                <LoaderCircle className="spin" size={17} /> Checking your material…
+              </>
+            )}
+          </div>
+        )}
+        <div ref={messagesEndRef} />
+      </div>
+      <form onSubmit={handleSend} className="composer">
+        <input
+          aria-label="Question"
+          placeholder="Ask about this material…"
+          value={input}
+          maxLength={4000}
+          onChange={(e) => setInput(e.target.value)}
+          disabled={historyLoading || loading || !videoId}
+        />
+        <Button
+          size="icon"
+          aria-label="Send question"
+          disabled={historyLoading || loading || !input.trim() || !videoId}
+        >
+          <Send size={17} />
+        </Button>
+      </form>
+    </section>
+  );
 }

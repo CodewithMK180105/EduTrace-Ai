@@ -204,14 +204,22 @@ exports.answer = async (video, question, messages = [], options = {}) => {
     }
   } else {
     const payload = source(video.transcript);
-    result = await cache.remember(key(video, 'summary', payload), async () => {
+    result = await cache.remember(key(video, 'study-notes-v2', payload), async () => {
       const summary = await request('summary/generate', payload);
       if (!summary?.text?.trim() || !summary.evidence) throw new AIError(502, 'Invalid AI answer.');
       return summary;
     }, options.refresh);
   }
   if (!result?.text?.trim()) throw new AIError(502, 'Invalid AI answer.');
-  return { text: result.text, evidence: result.evidence, citation: citation(video, result.evidence) };
+  const answer = { text: result.text, evidence: result.evidence, citation: citation(video, result.evidence) };
+  if (!chat) {
+    answer.keyTopics = (result.topics || []).map(({ topic, description, points, evidence }) => ({
+      topic, description, points, citation: citation(video, evidence)
+    }));
+    answer.keyTerms = result.terms || [];
+    answer.takeaways = result.takeaways || [];
+  }
+  return answer;
 };
 
 exports.generateQuiz = async (video, count, difficulty, settings = {}) => {

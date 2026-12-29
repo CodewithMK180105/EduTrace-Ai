@@ -148,7 +148,7 @@ These timings cover parsing and retrieval with deterministic embeddings and in-m
 
 **Verification.** A live Gemini check generated MCQs and all three written formats and graded synthetic answers. A separate live mixed assessment used a selected page of a generated PDF, temporary MongoDB and local file storage. It verified private rubrics, grading, retry accounting and a downloaded PDF. The offline classroom check tested a selected video interval, exam expiry, simultaneous submissions and an instructor override.
 
-**Remaining validation.** Collect independent instructor-scored examples before making claims about grading accuracy. The classroom test used a scripted decision. The broader live document regression run encountered provider errors during summary or chat. These paths passed offline. The assessment UI has build coverage only.
+**Remaining validation.** Collect independent instructor-scored examples before making claims about grading accuracy. The classroom test used a scripted decision. The broader live document regression run encountered provider errors during summary or chat. These paths passed offline. Submission and results now have Chrome coverage with simulated API data.
 
 ### Stabilization after Phase 4
 
@@ -156,6 +156,21 @@ These timings cover parsing and retrieval with deterministic embeddings and in-m
 - [x] Clear invalid startup sessions and distinguish backend lookup failures from authentication failures.
 - [x] Retry transient generation failures once, preserve failed chat questions and test selection-scoped search recovery.
 - [ ] Rerun the full live PDF workflow when Gemini availability improves. The latest run passed summary and chat and failed at written question generation with HTTP 503.
+
+### Interface redesign
+
+- [x] Introduce shared typography, theme switching, Radix dialogs, notifications, Lucide icons and loading states across the frontend.
+- [x] Add an illustrated homepage with an interactive study example, instructor information, FAQ, page turns, motion path and reduced-motion styles.
+- [x] Use classroom records and completed attempts for class analytics. Test instructor authorization and corrected scores.
+- [x] Validate password confirmation before registration and display connection errors inline.
+- [x] Verify production build and ten Playwright cases in Chrome. Viewports include 390, 744 and 1440 pixels. Signed-in checks use fixture responses. The offline MongoDB smoke test verifies the underlying analytics endpoint separately.
+
+### Assessment history and report routing
+
+- [x] Add searchable Results navigation for completed personal and classroom attempts, with provisional marks and report downloads.
+- [x] Redirect earlier nested report URLs to the dedicated report page while retaining the attempt ID.
+- [x] Use separate React keys for the extracted page text and PDF preview. Verified page changes in development Chrome with simulated responses.
+- [x] Verify result ownership, updated grades, removal of access after unenrollment and deletion of associated history in disposable MongoDB.
 
 ## Phase 5 — Multi-agent AI system
 
@@ -227,3 +242,9 @@ Coordinate existing services through a shared LangGraph workflow.
 - [ ] Test deployment, rollback, database backups, and recovery.
 
 **Done when** an instructor can publish material, assign work, review grades, and inspect real class analytics, and the team has verified deployment and recovery procedures.
+
+## Phase 4 follow-up - Study notes and reader
+
+Implemented topic explanations, cited key points, definitions and takeaways for PDFs and lectures. Added fit-to-width reading, zoom, page navigation and a separate text view.
+
+Local checks passed with 27 backend, 17 Python and 11 Chrome tests, production build and fixture smoke checks including documents. Browser tests used simulated accounts and a generated two-page PDF. Live Gemini checks on synthetic SQL pages and captions returned four and five cited topics respectively. The original 59-page document was not tested.

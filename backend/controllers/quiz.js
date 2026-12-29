@@ -1,9 +1,43 @@
 const Quiz = require('../models/Quiz');
 const QuizAttempt = require('../models/QuizAttempt');
 const User = require('../models/User');
+const Classroom = require('../models/Classroom');
 const PDFDocument = require('pdfkit');
 const assessment = require('../services/assessment');
 const ai = require('../services/aiClient');
+
+exports.history = async (req, res) => {
+  try {
+    const studentId = req.user.id;
+    const classes = await Classroom.find({ students: studentId }).select('name').lean();
+    const names = new Map(classes.map(room => [String(room._id), room.name]));
+    const rows = await QuizAttempt.find({ studentId, status: 'completed' })
+      .sort({ completedAt: -1, _id: -1 })
+      .select('quizId completedAt totalScore coinsEarned saqAnswers.uncertain saqAnswers.review.at')
+      .populate({
+        path: 'quizId',
+        match: { isPublished: true, $or: [
+          { classroomId: null, createdBy: studentId, mode: { $ne: 'college' } },
+          { classroomId: { $in: classes.map(room => room._id) } }
+        ] },
+        select: 'title classroomId difficulty format totalMCQs totalSAQs'
+      }).lean();
+    const attempts = rows.filter(row => row.quizId).map(row => {
+      const quiz = row.quizId;
+      return {
+        attemptId: row._id, quizId: quiz._id, title: quiz.title,
+        classroom: quiz.classroomId ? names.get(String(quiz.classroomId)) : null,
+        completedAt: row.completedAt, totalScore: row.totalScore, coinsEarned: row.coinsEarned,
+        difficulty: quiz.difficulty, format: quiz.format,
+        questions: (quiz.totalMCQs || 0) + (quiz.totalSAQs || 0),
+        provisional: Boolean(quiz.classroomId && row.saqAnswers?.some(a => a.uncertain && !a.review?.at))
+      };
+    });
+    res.set('Cache-Control', 'private, no-store').json({ success: true, attempts });
+  } catch (error) {
+    return ai.fail(res, error);
+  }
+};
 
 function deadline(quiz, attempt) {
   return quiz.timeLimit ? new Date(+new Date(attempt.startedAt) + quiz.timeLimit * 60000) : null;
@@ -186,6 +220,7 @@ exports.getQuizResults = async (req, res) => {
     res.status(200).json({ 
       success: true, 
       results: {
+        title: quiz.title, completedAt: attempt.completedAt,
         totalScore: attempt.totalScore,
         mcqScore: attempt.mcqScore,
         coinsEarned: attempt.coinsEarned,

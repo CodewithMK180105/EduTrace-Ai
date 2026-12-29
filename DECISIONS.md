@@ -93,3 +93,23 @@ Show uncertain classroom grades as provisional and prioritize them for the class
 Keep the player and transcript in the same row at widths of 640 CSS pixels and above. Only scroll the caption container on an active caption change. Short-circuit expired tokens at startup, with signature verification still enforced on the server. A failed database lookup returns 503 and does not invalidate stored credentials.
 
 On an explicit index or retrieval failure, Express ranks passages from the authorized selection using question terms and recent context. It sends at most 30,000 characters to the same authenticated Gemini workflow. This lexical fallback may miss synonyms. It never expands the selection or switches providers. Generation retries once on a transient HTTP status per draft. Log exception type and status without provider bodies or credentials. Keep failed questions editable and save only validated answers.
+
+## D016 - Interface and classroom reporting
+
+Use locally hosted DM Sans and Fraunces, Lucide icons, CSS variables and a persisted light or dark theme. Buttons and dialogs follow the shadcn composition pattern with Radix Slot, Dialog and class-variance-authority. Sonner handles transient notifications. Keep study content and account lists readable with rows and section dividers. Respect reduced motion.
+
+The public sample lesson is illustrative. Signed-in pages use saved data or empty states. The retired /test route opens the library because its generation endpoint no longer exists. Instructor analytics uses current enrolment and published assessments. Count the most recent completed attempt per student and assessment. Show a dash for an undefined average or completion rate. A class lecture opens the original video while transcript management remains separate.
+
+## D017 - Signup confirmation and network errors
+
+Check password confirmation in the signup form and omit the duplicate value from API requests. Login keeps one password field. Show connection failures inline during authentication and use a deduplicated toast elsewhere. An Axios network failure alone cannot identify CORS as the cause. Keep the existing explicit origin allowlist.
+
+## D018 - Result history and stable report URLs
+
+Use a dedicated /results route for history and a quiz ID plus attempt ID for a specific report. Preserve existing links with a temporary redirect. Use the attempt ID as the list key, so multiple recorded attempts for a quiz remain separate. The PDF viewer and extracted page text have distinct page-specific keys.
+
+Read completed attempts without starting a quiz or applying rewards. Return summary fields only and require the same published quiz, owner or current classroom membership as the detail route. Read the saved score so instructor corrections and provisional status appear on the next fetch. Deleting the source still removes its associated attempts.
+
+## D019 - Cited study notes and local PDF rendering
+
+Keep the overview compatible with existing summaries. Version the generation cache and upgrade saved brief summaries on demand. Validate topic depth against input length and require spread across thirds for longer inputs with at least six segments. Collapse verbatim evidence under each topic. Render protected PDF bytes locally with React PDF and its bundled PDF.js worker. Keep the text view for selection and preview failures.

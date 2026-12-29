@@ -274,18 +274,42 @@ exports.getClassroomQuizzes = async (req, res) => {
 // @access  Private/Instructor
 exports.getClassroomAnalytics = async (req, res) => {
   try {
-    // Basic mock implementation for analytics. Real implementation would aggregate QuizAttempts
-    res.status(200).json({
-      success: true,
-      analytics: {
-        totalStudents: 0,
-        totalQuizzes: 0,
-        averageClassScore: 0,
-        studentPerformance: [],
-        questionWiseAnalytics: [],
-        weakTimestamps: []
+    const room = req.classroom;
+    const Attempt = require('../models/QuizAttempt');
+    const [students, quizzes] = await Promise.all([
+      User.find({ _id: { $in: room.students } }).select('name').lean(),
+      Quiz.find({ classroomId: room._id, isPublished: true }).select('title').sort({ publishedAt: 1 }).lean()
+    ]);
+    const attempts = await Attempt.find({
+      classroomId: room._id, status: 'completed', studentId: { $in: room.students },
+      quizId: { $in: quizzes.map(q => q._id) }
+    }).select('studentId quizId totalScore').sort({ completedAt: -1 }).lean();
+    const unique = new Map();
+    for (const a of attempts) {
+      const key = a.studentId + ':' + a.quizId;
+      if (!unique.has(key)) unique.set(key, a);
+    }
+    const rows = [...unique.values()];
+    const average = values => values.length
+      ? Math.round(values.reduce((n, a) => n + a.totalScore, 0) / values.length) : null;
+    function breakdown(items, field) {
+      const groups = new Map();
+      for (const a of rows) {
+        const key = String(a[field]);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(a);
       }
-    });
+      return items.map(item => {
+        const group = groups.get(String(item._id)) || [];
+        return { id: item._id, name: item.name || item.title, count: group.length, average: average(group) };
+      });
+    }
+    const possible = students.length * quizzes.length;
+    res.json({ success: true, analytics: {
+      className: room.name, totalStudents: students.length, totalQuizzes: quizzes.length,
+      averageClassScore: average(rows), completionRate: possible ? Math.round(100 * rows.length / possible) : null,
+      studentPerformance: breakdown(students, 'studentId'), assessments: breakdown(quizzes, 'quizId')
+    } });
   } catch (error) {
     return ai.fail(res, error);
   }

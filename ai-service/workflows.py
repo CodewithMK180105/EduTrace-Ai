@@ -51,8 +51,28 @@ class Answer(BaseModel, str_strip_whitespace=True):
     text: str = Field(min_length=1)
 
 
+class Topic(BaseModel, str_strip_whitespace=True):
+    topic: str = Field(min_length=1, max_length=120)
+    description: str = Field(min_length=1, max_length=1800)
+    points: list[str] = Field(min_length=1, max_length=5)
+    source: int = Field(ge=0, description="Zero-based supporting segment index, not page number")
+
+
+class Term(BaseModel, str_strip_whitespace=True):
+    term: str = Field(min_length=1, max_length=120)
+    definition: str = Field(min_length=1, max_length=600)
+
+
 class Summary(Answer):
-    source: int = Field(ge=0, description="Index of one supporting transcript segment")
+    source: int = Field(ge=0, description="Supporting segment index for the overview")
+    topics: list[Topic] = Field(min_length=1, max_length=12)
+    terms: list[Term] = Field(max_length=12)
+    takeaways: list[str] = Field(min_length=1, max_length=6)
+
+
+def summary_depth(segments):
+    length = sum(len(s.text) for s in segments)
+    return 5 if length >= 10000 else 3 if length >= 2200 else 1
 
 
 class MCQ(BaseModel, str_strip_whitespace=True):
@@ -191,7 +211,24 @@ def prepare(state: State):
                 "say the transcript does not cover it and return null for source.")
         payload.update(question=data.question, history=[m.model_dump() for m in data.history])
     else:
-        task = "Summarize the supplied material clearly in Markdown with key concepts and examples."
+        depth = summary_depth(data.segments)
+        task = (
+            "Produce revision notes for the entire supplied selection, in the language of the material. "
+            "Read all segments before writing. Ignore page headers, branding, intros and repeated filler. "
+            "In text, synthesize the main ideas and how they connect in an overview, not a quotation. "
+            f"Return {depth} to 12 distinct topics in teaching order. For long lessons aim for 6-10. "
+            "Use a short topic heading, explain how and why it works in a paragraph, then give concrete "
+            "points such as steps, distinctions, mistakes or examples drawn from the material. "
+            "Preserve exact technical syntax where needed. Use plain text, no Markdown headings. "
+            "Cite the best supporting segment for each topic. Cover early, middle and late content. "
+            "Define important terms concisely and finish with actionable revision takeaways. "
+            "Avoid repeating the same sentence across sections. For a tiny excerpt keep it brief. "
+            "Never add facts or examples that are absent from the selection."
+        )
+        if depth > 1 and len(data.segments) >= 6:
+            n = len(data.segments)
+            task += (f" Include at least one topic source index in each range: 0-{(n-1)//3}, "
+                     f"{(n-1)//3+1}-{(2*n-1)//3}, {(2*n-1)//3+1}-{n-1}.")
     if isinstance(data, Assessment):
         task += (f" Write in {data.language}. Target Bloom's level {data.bloom}. "
                  "Give a concise subject topic for each question.")
@@ -231,7 +268,16 @@ async def draft(state: State):
 def validate(state: State):
     data, result = state["data"], state["output"]
     size = len(data.segments)
-    if isinstance(result, Prompts):
+    if isinstance(result, Summary):
+        depth = summary_depth(data.segments)
+        valid = (0 <= result.source < size and len(result.topics) >= depth
+                 and len({t.topic.casefold() for t in result.topics}) == len(result.topics)
+                 and all(0 <= t.source < size and all(p.strip() for p in t.points)
+                         for t in result.topics)
+                 and all(t.strip() for t in result.takeaways))
+        if depth > 1 and size >= 6:
+            valid = valid and {3 * t.source // size for t in result.topics} == {0, 1, 2}
+    elif isinstance(result, Prompts):
         valid = ([q.kind for q in result.written] == data.kinds
                  and len({q.question.casefold() for q in result.written}) == len(data.kinds)
                  and all(0 <= q.source < size
@@ -272,6 +318,11 @@ def cited(data, output):
         fields["evidence"] = data.segments[item.source].model_dump(exclude_none=True) if item.source is not None else None
         return fields
 
+    if isinstance(output, Summary):
+        return {"text": output.text, "evidence": data.segments[output.source].model_dump(exclude_none=True),
+                "topics": [cite(t) for t in output.topics],
+                "terms": [term.model_dump() for term in output.terms],
+                "takeaways": output.takeaways}
     if isinstance(output, Prompts):
         return {"written": [cite(q) for q in output.written]}
     if isinstance(output, Questions):

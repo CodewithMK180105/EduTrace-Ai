@@ -37,10 +37,13 @@ const videoSchema = new mongoose.Schema({
     keyTopics: [
       {
         topic: String,
+        points: [String],
+        citation: { pageNumber: Number, timestampRange: String, evidence: String },
         description: String,
         timestamp: { startTime: Number, endTime: Number }
       }
     ],
+    takeaways: [String],
     keyTerms: [
       { term: String, definition: String }
     ],

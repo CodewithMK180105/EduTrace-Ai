@@ -1,10 +1,20 @@
-# 🎓 EduTrace AI - Elevating Learning with AI Precision
+# EduTrace
+
+## Frontend
+
+From the project root run `npm.cmd --prefix frontend ci` and `npm.cmd --prefix frontend run dev`. Visit http://localhost:3000 for the interactive lesson. Sign in for the library and classroom tools. The theme switch stores your preference in this browser. The app follows the system reduced-motion setting.
+
+For the browser regression suite, first run `npm.cmd --prefix frontend run build`, then `npm.cmd --prefix frontend run test:ui` with Chrome installed. Playwright starts a local production server on port 3194. Signed-in tests use simulated API responses.
+
+## Past results
+
+Open **Results** or **Dashboard → Past results**. Search by assessment or class, or select Personal or Classes. Choose an attempt to review your grade, feedback and sources, then select Download PDF. Classroom results require current enrollment. Deleting a study material also deletes its attempts.
 
 ## Phase 4 assessments
 
 Open a PDF or video in Personal Learning, select the relevant material, then open Quiz. Set any question count to zero to omit that type. Use up to 25 questions with at most 10 written. Choose 1–10 marks per MCQ and 2–20 per written response. Practice supports unlimited time. Exams require a timer. Wait for the saved indicator before leaving a timed assessment.
 
-In a classroom, instructors can create a draft from a lecture, publish it and review written responses under Course Materials. Students open published assessments from the classroom. Results include section marks, topic accuracy, citations, feedback and a PDF download.
+In a classroom, instructors can create a draft from a lecture, publish it and review written responses under Assessments. Students open published assessments from the classroom. Results include section marks, topic accuracy, citations, feedback and a PDF download.
 
 See [assessment verification](PROJECT_CONTEXT.md#phase-4-assessments) and [grading decisions](DECISIONS.md#d013---assessment-generation-and-grading). No new provider credentials are needed.
 
@@ -18,7 +28,7 @@ See [Phase 3.5 verification](PHASE.md#measurements-and-verification) and the [AI
 
 ## Deployed Link: [View Project](https://edutrace-ai.onrender.com/)
 
-<img src="./frontend/public/hero.png" alt="Hero Image" width="400" height="200">
+<img src="./frontend/public/student.png" alt="Student studying a lecture" width="400">
 
 > **Transforming YouTube videos into interactive learning experiences.**
 

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import Cookies from 'js-cookie';
+import { toast } from 'sonner';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5050/api';
 
@@ -25,13 +26,15 @@ api.interceptors.request.use(
   }
 );
 
-// Add response interceptor to handle network errors
+// Axios network failures have no HTTP status. Keep them distinct from rejected credentials.
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.code === 'NETWORK_ERROR' || error.message === 'Network Error') {
-      console.error('Network Error - Check if backend is running and CORS is configured correctly');
-      console.error('Current API URL:', API_URL);
+    if (error.code === 'ERR_NETWORK' || error.message === 'Network Error') {
+      error.connectionMessage = 'Cannot reach EduTrace. Check your connection and try again.';
+      if (!['/auth/login', '/auth/signup'].includes(error.config?.url)) {
+        toast.error(error.connectionMessage, { id: 'api-unreachable' });
+      }
     }
     return Promise.reject(error);
   }

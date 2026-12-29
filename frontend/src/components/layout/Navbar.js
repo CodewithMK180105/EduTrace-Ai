@@ -1,54 +1,153 @@
 'use client';
-
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { BookOpen, ArrowUpRight, Menu, X, LogOut, Coins } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCoins } from '@/context/CoinsContext';
-import { Coins, LogOut, User as UserIcon } from 'lucide-react';
-import { usePathname } from 'next/navigation';
+import { ThemeToggle } from '@/components/ui/Interface';
+import { Button } from '@/components/ui/Button';
+
+export function Brand() {
+  return (
+    <Link href="/" className="brand">
+      <span>
+        <BookOpen size={23} strokeWidth={2.3} />
+      </span>
+      EduTrace
+    </Link>
+  );
+}
 
 export default function Navbar() {
-  const { user, logout } = useAuth();
+  const { user, logout, loading } = useAuth();
   const { coins } = useCoins();
-  const pathname = usePathname();
-
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  const [section, setSection] = useState('/');
+  useEffect(() => {
+    if (path !== '/' || user) return;
+    const update = () => {
+      const active = ['features', 'how', 'faq']
+        .filter((id) => {
+          const node = document.getElementById(id);
+          return node && node.getBoundingClientRect().top <= window.innerHeight * 0.45;
+        })
+        .pop();
+      setSection(active ? '/#' + active : '/');
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, [path, user]);
+  useEffect(() => {
+    setOpen(false);
+  }, [path]);
+  const links = user
+    ? [
+        ['Dashboard', '/dashboard'],
+        ...(user.role === 'student'
+          ? [
+              ['Library', '/personal'],
+              ['Ask AI', '/doubt-solver'],
+            ]
+          : []),
+        ['Classes', '/college/' + user.role],
+        ['Results', '/results'],
+        ['Rewards', '/store'],
+      ]
+    : [
+        ['Overview', '/'],
+        ['How it works', '/#how'],
+        ['Features', '/#features'],
+        ['FAQ', '/#faq'],
+      ];
   return (
-    <nav className="navbar">
-      <Link href="/" className="nav-brand" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', textDecoration: 'none', color: 'var(--text-primary)' }}>
-        <div style={{ background: 'var(--accent-gradient)', padding: '0.4rem', borderRadius: '0.5rem', display: 'flex' }}>
-          <Coins size={20} color="white" />
-        </div>
-        <span style={{ fontSize: '1.25rem', fontWeight: 'bold', letterSpacing: '0.5px' }}>
-          EduTrace AI
-        </span>
-      </Link>
-
-      <div className="nav-links">
-        {user ? (
-          <>
-            <Link href="/dashboard" className={`nav-link ${pathname === '/dashboard' ? 'active' : ''}`}>Dashboard</Link>
-            <Link href="/store" className={`nav-link ${pathname === '/store' ? 'active' : ''}`}>Store</Link>
-
-            <div className="badge badge-yellow" style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-              <Coins size={14} />
-              <span>{coins} Coins</span>
-            </div>
-
-            <Link href="/profile" className="btn btn-secondary" style={{ padding: '0.5rem 1rem' }}>
-              <UserIcon size={16} />
-              <span className="hide-mobile">{user.name}</span>
+    <header
+      className="topbar"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') setOpen(false);
+      }}
+    >
+      <nav className="navbar" aria-label="Main navigation">
+        <Brand />
+        <div id="navigation" className={'nav-links ' + (open ? 'open' : '')}>
+          {links.map(([name, href]) => (
+            <Link
+              key={href}
+              href={href}
+              onClick={() => setOpen(false)}
+              className={
+                (
+                  path === '/'
+                    ? section === href
+                    : path === href || (href !== '/' && path.startsWith(href + '/'))
+                )
+                  ? 'active'
+                  : ''
+              }
+            >
+              {name}
             </Link>
-
-            <button onClick={logout} className="btn btn-danger" style={{ padding: '0.5rem' }}>
-              <LogOut size={16} />
+          ))}
+          {user ? (
+            <button className="mobile-link" onClick={logout}>
+              Sign out
             </button>
-          </>
-        ) : (
-          <>
-            <Link href="/auth/login" className="nav-link">Log In</Link>
-            <Link href="/auth/signup" className="btn btn-primary">Sign Up</Link>
-          </>
-        )}
-      </div>
-    </nav>
+          ) : (
+            <Link className="mobile-link" href="/auth/login">
+              Log in
+            </Link>
+          )}
+        </div>
+        <div className="nav-actions">
+          <ThemeToggle />
+          {loading ? (
+            <span className="nav-skeleton" />
+          ) : user ? (
+            <>
+              <Link className="balance" href="/store">
+                <Coins size={17} />
+                {coins}
+              </Link>
+              <Link href="/profile" className="avatar" aria-label="My profile">
+                {user.name?.slice(0, 1)}
+              </Link>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="desktop"
+                onClick={logout}
+                aria-label="Sign out"
+              >
+                <LogOut size={18} />
+              </Button>
+            </>
+          ) : (
+            <>
+              <Link className="login-link desktop" href="/auth/login">
+                Log in
+              </Link>
+              <Button asChild>
+                <Link href="/auth/signup">
+                  Get started <ArrowUpRight size={17} />
+                </Link>
+              </Button>
+            </>
+          )}
+          <Button
+            className="menu"
+            variant="ghost"
+            size="icon"
+            aria-expanded={open}
+            aria-controls="navigation"
+            aria-label="Toggle menu"
+            onClick={() => setOpen(!open)}
+          >
+            {open ? <X /> : <Menu />}
+          </Button>
+        </div>
+      </nav>
+    </header>
   );
 }

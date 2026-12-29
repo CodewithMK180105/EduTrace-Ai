@@ -16,6 +16,12 @@ from main import app
 
 
 async def fixture(schema, messages):
+    if schema is workflows.Summary:
+        return schema(text="A queue follows FIFO.", source=0,
+                      topics=[dict(topic="Order", description="Queues process arrivals in order.",
+                                   points=["Remove the oldest first."], source=0)],
+                      terms=[dict(term="FIFO", definition="First in, first out.")],
+                      takeaways=["Trace items in arrival order."])
     if schema is workflows.Prompts:
         return schema(written=[dict(kind="short", question="How does a queue remove entries?",
             expectedAnswer="FIFO removes the oldest first.", topic="Queues", source=0,

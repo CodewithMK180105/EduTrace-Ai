@@ -79,6 +79,8 @@ module.exports = async (server, owner, peer) => {
   if (!process.env.ASSESSMENT_ONLY) {
     const { summary } = await json('/personal/generate-summary', payload);
     assert.equal(summary.summaryCitation.pageNumber, 2);
+    assert.ok(summary.keyTopics.length && summary.takeaways.length);
+    assert.ok(summary.keyTopics.every(t => t.citation.pageNumber === 2));
     assert.ok(!summary.summaryCitation.evidence.includes('orange'));
     const question = 'What rule does a queue use?';
     const chat = '/chat/' + id;
@@ -107,6 +109,14 @@ module.exports = async (server, owner, peer) => {
   assert.equal((await request(base + '/submit', submission)).status, 404);
   const reports = await Promise.all([1,2].map(() => json(base + '/results/' + attempt.attemptId)));
   assert.ok(reports[0].results.written[0].criteria.length >= 2);
+  const history = await json('/quiz/history');
+  const saved = history.attempts.find(a => a.attemptId === attempt.attemptId);
+  assert.equal(saved.quizId, quiz._id);
+  assert.equal(saved.totalScore, result.totalScore);
+  assert.equal(saved.classroom, null);
+  assert.doesNotMatch(JSON.stringify(saved), /expectedAnswer|saqAnswers|mcqAnswers|rubric/);
+  const others = await (await request('/quiz/history', undefined, peer)).json();
+  assert.ok(!others.attempts.some(a => a.attemptId === attempt.attemptId));
   const after = await User.findById(owner.id);
   assert.equal(after.quizzesTaken, before.quizzesTaken + 1);
   assert.equal(after.coins, before.coins + result.coinsEarned);
@@ -127,6 +137,7 @@ module.exports = async (server, owner, peer) => {
   assert.equal(await Video.findById(id), null);
   assert.equal(await Source.findById(id), null);
   assert.equal(await Quiz.findById(quiz._id), null);
+  assert.ok(!(await json('/quiz/history')).attempts.some(a => a.attemptId === attempt.attemptId));
   if (sessionId) assert.equal(await Chat.findById(sessionId), null);
   console.log('File, metadata, quiz and session cleanup passed');
 };

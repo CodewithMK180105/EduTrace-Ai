@@ -41,6 +41,9 @@ def test_generation_and_history(client, monkeypatch):
 
     async def generate(schema, messages):
         calls.append(json.loads(messages[1][1]))
+        if schema is w.Summary:
+            return schema(text="FIFO", source=0, topics=[dict(topic="Queues", description="Order",
+                          points=["FIFO"], source=0)], terms=[], takeaways=["Check the order"])
         return schema(text="FIFO", source=0)
 
     monkeypatch.setattr(w, "generate", generate)
@@ -158,3 +161,28 @@ def test_retrieval_failure_is_distinct_from_generation(client, monkeypatch):
     result = client.post("/ai/chat", json=dict(source, scope=scope, question="FIFO?"))
     assert result.status_code == 503 and result.headers["x-retrieval-failed"] == "1"
     assert "sensitive" not in result.text
+
+
+@pytest.mark.parametrize("pdf", [False, True])
+def test_notes_require_distributed_evidence(client, monkeypatch, pdf):
+    calls = []
+    rows = [dict(text=("Topic %d " % i) * 65, startTime=i*20, endTime=i*20+19,
+                 pageNumber=i+1 if pdf else None) for i in range(9)]
+
+    async def notes(schema, messages):
+        calls.append(messages)
+        indices = [0, 1, 2] if len(calls) == 1 else [0, 4, 8]
+        return schema(text="Overview", source=0,
+                      topics=[dict(topic=f"Topic {i}", description="Explanation",
+                                   points=["A point"], source=i) for i in indices],
+                      terms=[dict(term="Example", definition="Definition")], takeaways=["Recap"])
+
+    monkeypatch.setattr(w, "generate", notes)
+    response = client.post("/ai/summary/generate", json=dict(segments=rows))
+    assert response.status_code == 200
+    assert len(calls) == 2
+    notes = response.json()
+    field = "pageNumber" if pdf else "startTime"
+    assert [t["evidence"][field] for t in notes["topics"]] == ([1,5,9] if pdf else [0,80,160])
+    assert notes["terms"][0]["term"] == "Example"
+    assert notes["takeaways"] == ["Recap"]

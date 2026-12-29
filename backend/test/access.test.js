@@ -56,7 +56,13 @@ function fixtures(t, quiz = {}) {
 
 test('only the instructor who owns a class can manage it', async t => {
   fixtures(t);
-  assert.equal((await request(classroomPath + '/analytics', teacher)).status, 200);
+  const emptyQuery = () => ({
+    select() { return this; }, sort() { return this; }, async lean() { return []; }
+  });
+  for (const model of [User, Quiz, Attempt]) t.mock.method(model, 'find', emptyQuery);
+  const response = await request(classroomPath + '/analytics', teacher);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).analytics.averageClassScore, null);
   assert.equal((await request(classroomPath + '/analytics', outsider)).status, 404);
   assert.equal((await request(classroomPath + '/analytics', student)).status, 403);
 });

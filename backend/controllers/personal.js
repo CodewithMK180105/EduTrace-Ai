@@ -157,18 +157,16 @@ exports.generateSummaryAndDoubts = async (req, res) => {
     }
     const selected = select(video, req.body.selection);
     const result = await ai.answer(selected, mode === 'doubt' ? question : undefined, [], { refresh: req.body.refresh === true });
+    const notes = { shortSummary: result.text, summaryCitation: result.citation,
+      keyTopics: result.keyTopics || [], keyTerms: result.keyTerms || [], takeaways: result.takeaways || [] };
     if (selected.selectionKey) {
       const summary = mode === 'summary'
-        ? { shortSummary: result.text, summaryCitation: result.citation }
+        ? notes
         : { doubts: result.text, doubtsCitation: result.citation };
       return res.json({ success: true, summary });
     }
     if (mode === 'summary') {
-      if (video.summary?.shortSummary === result.text && !req.body.refresh) {
-        return res.json({ success: true, summary: video.summary });
-      }
-      video.summary.shortSummary = result.text;
-      video.summary.summaryCitation = result.citation;
+      Object.assign(video.summary, notes);
     } else {
       video.summary.doubts = result.text;
       video.summary.doubtsCitation = result.citation;

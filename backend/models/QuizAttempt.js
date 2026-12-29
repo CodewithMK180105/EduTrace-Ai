@@ -37,4 +37,6 @@ const quizAttemptSchema = new mongoose.Schema({
 
 quizAttemptSchema.index({ quizId: 1, studentId: 1, status: 1 });
 
+quizAttemptSchema.index({ studentId: 1, status: 1, completedAt: -1, _id: -1 });
+
 module.exports = mongoose.model('QuizAttempt', quizAttemptSchema);

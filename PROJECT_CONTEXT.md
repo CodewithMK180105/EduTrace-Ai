@@ -16,15 +16,15 @@ EduTrace supports YouTube lectures, text PDFs, summaries, contextual chat, selec
 | Knowledge base | [LearningSource](backend/models/LearningSource.js) reuses video IDs. [Retrieval](ai-service/retrieval.py) uses Gemini embeddings and Qdrant. The latest conversation and timestamp links load from the authenticated history endpoint. |
 | Documents and scope | Private PDFs up to 8 MB, 500 pages and 500,000 extracted characters. Use the text panel to highlight passages. Summaries, chat and quizzes accept page lists, detected chapter ranges, highlighted text or complete timestamped captions. Selection-specific chats are separate. |
 | Access controls | [Classroom routes](backend/routes/classroom.js) and [quiz routes](backend/routes/quiz.js) use shared authorization middleware. |
-| Known product gaps | Student classroom details and instructor analytics use mock data. The instructor video management destination is missing. |
+| Known product gaps | Classroom pages use saved data. Instructors can open the original lecture, but a dedicated video editing page is still pending. |
 
 ## Verification
 
-The latest local checks passed 27 backend tests, 15 Python tests, the Next.js production build, Docker Compose configuration validation, and the [offline smoke test](ai-service/smoke.py). The smoke test runs Express and FastAPI over HTTP, with a synthetic transcript, simulated model, and in-memory persistence. It covers submission through grading and rewards.
+The latest local checks passed 27 backend tests, 17 Python tests, 11 Chrome UI tests, the Next.js production build, Docker Compose configuration validation, and the [offline smoke test](ai-service/smoke.py). The smoke test runs Express and FastAPI over HTTP, with a synthetic transcript, simulated model, and in-memory persistence. It covers submission through grading and rewards.
 
 The live Gemini run also passed summary generation, two chat turns, quiz generation, grading, rewards and results with synthetic content and in-memory persistence. A live [retrieval check](ai-service/check_retrieval.py) cited 01:12:00 on a synthetic 90-minute timeline and rejected an unrelated question. A [disposable MongoDB check](backend/scripts/checkSources.js) verified repeatable backfill, quiz references, personal and classroom history isolation, and enrollment revocation. A live YouTube transcript was retrieved separately. Docker container startup remains unverified. Application data was not bulk migrated. See the [service instructions](ai-service/README.md) for setup and testing. The supported quiz flow starts in Personal Learning. The legacy /test page still references an unrelated missing endpoint.
 
-The Phase 3 document smoke test used real Gemini, a generated two-page PDF, embedded Qdrant and an isolated MongoDB. It checked owner-only file access, OCR guidance, chapter detection, summary and chat evidence, session separation, page-linked questions, passage selection and deletion. The video interval test uses a synthetic transcript. Frontend verification covers compilation, not a manual browser walkthrough.
+The Phase 3 document smoke test used real Gemini, a generated two-page PDF, embedded Qdrant and an isolated MongoDB. It checked owner-only file access, OCR guidance, chapter detection, summary and chat evidence, session separation, page-linked questions, passage selection and deletion. The video interval test uses a synthetic transcript. The later browser tests use simulated accounts and responses.
 
 ## Local storage and configuration
 
@@ -32,11 +32,27 @@ The backend selects MongoDB Atlas for edutrace_v2. Live authentication, reads, r
 
 The local MongoDB launcher is optional while Atlas is selected. Express runs on port 5050. The frontend defaults to http://127.0.0.1:5050/api. New accounts are required because old user data was not imported. Embedded Qdrant remains the development vector store. No Pinecone account or credentials are required. The launcher passed first-run and repeat authentication checks. Login and profile access passed with isolated fixture users.
 
+## Interface
+
+Global design tokens live in [globals.css](frontend/src/app/globals.css). Shared components include [buttons and loaders](frontend/src/components/ui/Button.js), [dialogs](frontend/src/components/ui/Modal.js) and [theme and confirmations](frontend/src/components/ui/Interface.js). The homepage includes a sample lesson with local interactions. Instructor analytics reads MongoDB through the existing class owner route. The disposable database check verifies score changes after review.
+
+Run `npm.cmd --prefix frontend run build` then `npm.cmd --prefix frontend run test:ui`. Ten Playwright cases passed for result history, legacy links, PDF paging, the public lesson, signup confirmation, network errors, persistent theme, keyboard dialog cancellation, study navigation, instructor tools, assessment submission, reports, rewards and analytics. Chrome used fixture API responses for signed-in pages. The checks do not establish live provider availability or motion quality. No additional provider was introduced.
+
+### Signup connection checks
+
+Express must be running on the configured API port. The local backend connected to Atlas on port 5050. The signup preflight allowed http://localhost:3000 with HTTP 204. Chrome reached the protected profile endpoint and received the expected anonymous HTTP 401. No live registration was submitted. The browser test intercepts the signup POST to simulate a connection failure.
+
 ## Playback, session and chat stabilization
 
 A headless Chrome component fixture used synthetic captions, a placeholder player and simulated HTTP responses. At 744 and 1280 CSS pixels the player and transcript stayed alongside each other. At 542 pixels they stacked. Advancing 55 captions moved only the transcript. The fixture also verified startup 401 cleanup, a retained question after a 429 response and a successful streamed retry. This did not use a learner account.
 
 The live synthetic video smoke test passed Gemini summary, multi-turn and streaming chat, citations and selected-interval questions. A separate live document run recovered from a Gemini 503 during summary and passed chat, but stopped during written question generation after repeated provider 503 responses. The original browser request did not record the upstream status. The offline document suite passed.
+
+## Assessment history
+
+Open Results in the navigation or Dashboard → Past results. The list uses authenticated GET /api/quiz/history, sorted by completion time. Search by assessment or classroom and filter by personal or classroom activity. Reports at /results/[quizId]?attemptId=… use the existing protected read and PDF download endpoints. Old /personal/quiz/[quizId]/results links redirect with the query preserved.
+
+The original local route returned Next.js 404 before the report request. The redirect now reaches HTTP 200. Development Chrome rendered a simulated grade and opened the history page. No personal grades were read. Separate temporary database checks covered completed attempts, instructor updates, deletion and enrollment revocation.
 
 ## Phase 4 assessments
 
@@ -61,3 +77,7 @@ The earlier Atlas PDF test predates the storage change. Alongside local disk and
 3. Centralize configuration, input validation, error handling, and rate limits.
 
 Phase 0 remains open pending these checks. Phase 1 proceeded with the required FastAPI, Docker Compose and authenticated client work brought forward.
+
+## Study notes and PDF reading
+
+Restart FastAPI, Express and the frontend after updating. Open Library, choose a material and select Summary. Use Generate detailed summary once on older brief summaries. Whole-material notes are saved. A page range, highlighted passage or video interval produces separate notes. PDF mode renders the original one page at a time. Text mode supports passage selection.
