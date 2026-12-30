@@ -435,3 +435,8 @@
 .playback {
   scroll-margin-top: 95px;
 }
+
+.layout :global(.segmented) button {
+  flex: 1 0 auto;
+  white-space: nowrap;
+}

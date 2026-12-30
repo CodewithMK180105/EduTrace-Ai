@@ -151,3 +151,9 @@ For an optional live test, run `ai-service/.venv/Scripts/python.exe ai-service/c
 Set `EDUTRACE_WORKFLOW_TRACE=1` in the backend environment and restart Express to enable local structured request logs. The server generates a fresh X-Study-Trace per traced request, including retries from the browser. Match it to the FastAPI generation logs for calls within that request. Logs contain operation or schema, status or outcome, elapsed time and available token counts. The trace ID is for correlation only. No external tracing provider is used.
 
 A plan accepts at most six distinct steps. Resume allows ten transitions to bound correction loops. A worker renews its three-minute lease every minute. On a 409 conflict, reload the saved plan and retry when the worker finishes or its lease expires. After a provider error, retry the failed step using Resume. Do not resubmit an already graded assessment.
+
+### Voice studio
+
+Browser recognition supplies text and browser synthesis plays replies. No additional provider keys are required. The existing chat and passage endpoints accept an optional language for concise spoken explanations. Written question generation accepts viva mode and previous question, score and revision data for adaptive follow-ups. The grading endpoint continues to use private rubrics.
+
+Express exposes authenticated POST actions under `/api/personal/voice/` for tutor, history, start, answer, next and remove. The live socket at `/api/personal/voice/live` accepts one authenticated JSON turn per connection and streams text previews before the final cited reply. Configure origin and upgrade forwarding when deploying behind a proxy. The document smoke suite tests the socket locally.

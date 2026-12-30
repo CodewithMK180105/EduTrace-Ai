@@ -119,7 +119,7 @@ async def chat_passages(data: Chat, stream: bool = False):
 
 
 async def answer_from_segments(data, segments, stream):
-    context = Chat(segments=segments, question=data.question, history=data.history) if segments else None
+    context = Chat(segments=segments, question=data.question, history=data.history, language=data.language) if segments else None
     if stream:
         async def events():
             try:

@@ -31,13 +31,13 @@ function serviceToken() {
   return fs.existsSync(file) && parse(fs.readFileSync(file)).AI_SERVICE_TOKEN;
 }
 
-async function request(route, data, onPreview) {
+async function request(route, data, onPreview, signal) {
   const token = serviceToken();
   if (!token) throw new AIError(503, 'AI service is not configured.');
   try {
     const response = await axios({
       url: '/ai/' + route,
-      httpAgent, httpsAgent,
+      httpAgent, httpsAgent, signal,
       responseType: onPreview ? 'stream' : 'json',
       params: onPreview ? { stream: true } : undefined,
       baseURL: process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000',
@@ -175,7 +175,7 @@ exports.answer = async (video, question, messages = [], options = {}) => {
   let result;
   if (chat) {
     const body = {
-      scope: scope(video), question: question.trim(),
+      scope: scope(video), question: question.trim(), language: options.language,
       history: messages.slice(-12).map(m => ({
         role: m.role, content: (m.content || m.mainAnswer || m.shortAnswer || '').slice(0, 12000)
       }))
@@ -188,7 +188,7 @@ exports.answer = async (video, question, messages = [], options = {}) => {
         reference = await prepare(loaded, source(loaded.transcript), refresh);
         if (!loaded.selectionKey) await options.saveReference?.(loaded, reference);
       }
-      return request('chat', { ...body, reference }, options.onPreview);
+      return request('chat', { ...body, reference }, options.onPreview, options.signal);
     };
     try {
       result = await ask(false).catch(error => {
@@ -201,7 +201,7 @@ exports.answer = async (video, question, messages = [], options = {}) => {
       if (!loaded) throw new AIError(404, 'Source unavailable.');
       const segments = passages(source(loaded.transcript).segments, body.question, body.history);
       if (!segments.length) throw error;
-      result = await request('chat/passages', { question: body.question, history: body.history, segments }, options.onPreview);
+      result = await request('chat/passages', { question: body.question, language: body.language, history: body.history, segments }, options.onPreview, options.signal);
     }
   } else {
     const payload = source(video.transcript);

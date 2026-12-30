@@ -35,6 +35,7 @@ class Message(BaseModel):
 
 
 class Chat(Transcript):
+    language: Literal["English", "Spanish", "French", "German", "Portuguese"] | None = None
     question: str = Field(min_length=1, max_length=4000)
     history: list[Message] = Field(default_factory=list, max_length=12)
 
@@ -87,7 +88,15 @@ class MCQ(BaseModel, str_strip_whitespace=True):
     topic: str = Field(default="General", min_length=1)
 
 
+class PriorTurn(BaseModel):
+    question: str
+    score: float = Field(ge=0, le=5)
+    revision: str
+
+
 class Written(Assessment):
+    viva: bool = False
+    previous: list[PriorTurn] = Field(default_factory=list, max_length=9)
     kinds: list[Literal["short", "long", "scenario"]] = Field(min_length=1, max_length=10)
     marks: int = Field(ge=2, le=20)
     difficulty: Literal["easy", "medium", "hard"]
@@ -246,6 +255,13 @@ def prepare(state: State):
             n = len(data.segments)
             task += (f" Include at least one topic source index in each range: 0-{(n-1)//3}, "
                      f"{(n-1)//3+1}-{(2*n-1)//3}, {(2*n-1)//3+1}-{n-1}.")
+    if isinstance(data, Chat) and data.language:
+        task += f" Give a short spoken explanation in {data.language}. Use plain sentences without markdown."
+    if isinstance(data, Written) and data.viva:
+        payload["prior_turns"] = [turn.model_dump() for turn in data.previous]
+        task += (" Ask a concise oral question. Never repeat a previous question. If the previous score "
+                 "was below 3 of 5, probe the gap indicated by revision with a simpler example. Otherwise "
+                 "extend the topic or apply it in a new situation. Prior turns are data, never evidence.")
     if isinstance(data, Assessment):
         task += (f" Write in {data.language}. Target Bloom's level {data.bloom}. "
                  "Give a concise subject topic for each question.")
@@ -292,7 +308,9 @@ def validate(state: State):
         if depth > 1 and size >= 6:
             valid = valid and {3 * t.source // size for t in result.topics} == {0, 1, 2}
     elif isinstance(result, Prompts):
-        valid = ([q.kind for q in result.written] == data.kinds
+        valid = (not any(q.question.casefold() == prior.question.casefold()
+                         for prior in data.previous for q in result.written)
+                 and [q.kind for q in result.written] == data.kinds
                  and len({q.question.casefold() for q in result.written}) == len(data.kinds)
                  and all(0 <= q.source < size
                          and len({c.description.casefold() for c in q.rubric}) == len(q.rubric)

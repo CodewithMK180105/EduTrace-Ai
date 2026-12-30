@@ -52,6 +52,7 @@ async function check() {
   app.use('/chat', require('../routes/chat'));
   app.use('/personal', require('../routes/personal'));
   const server = app.listen(0, '127.0.0.1');
+  require('../services/voiceSocket')(server, ['http://localhost:3000']);
   await once(server, 'listening');
   async function request(video, user, body) {
     return fetch('http://127.0.0.1:' + server.address().port + '/chat/' + video.id + (body ? '' : '/history'), {

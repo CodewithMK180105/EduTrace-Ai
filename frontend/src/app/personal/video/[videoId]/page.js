@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Composer } from '@/app/doubt-solver/Assistant';
+import Voice from '@/components/voice/Voice';
 import StudyNotes from '../../StudyNotes';
 import { Loader, Button } from '@/components/ui/Button';
 import { toast } from 'sonner';
@@ -136,7 +137,7 @@ function Workspace({ source, quizzes }) {
           <section className={'glass-panel ' + s.block}>
             <strong aria-live="polite">{selection === false ? 'Check your selection' : label}</strong>
             <div className="segmented" style={{ flexWrap: 'wrap' }}>
-              {['Quiz', 'Summary', 'Ask AI', 'Plan'].map((name) => (
+              {['Quiz', 'Summary', 'Ask AI', 'Plan', 'Voice'].map((name) => (
                 <button key={name} onClick={() => setTab(name)} aria-pressed={name === tab}>
                   {name}
                 </button>
@@ -214,6 +215,8 @@ function Activities({ saved, save, source, selection, tab, setPage, seek }) {
       setStatus('');
     }
   }
+  if (tab === 'Voice')
+    return <Voice videoId={source._id} selection={selection} setPage={setPage} seek={seek} />;
   if (tab === 'Plan')
     return (
       <section className={s.block}>

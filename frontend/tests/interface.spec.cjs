@@ -574,7 +574,9 @@ test('Themed dropdowns support keyboard selection and Escape on mobile', async (
   await expect(difficulty).toHaveText('Medium');
   await difficulty.press('Enter');
   await expect(page.getByRole('option',{name:'Hard'})).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Medium' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('option', { name: 'Hard' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(difficulty).toHaveText('Hard');
   await page.getByLabel('Use dark theme').click();
@@ -587,4 +589,83 @@ test('Themed dropdowns support keyboard selection and Escape on mobile', async (
   await page.getByRole('combobox',{name:'Mode'}).click();
   await page.getByRole('option',{name:'Exam'}).click();
   await expect(page.getByLabel('Minutes')).toHaveValue('30');
+});
+
+test('Voice tutor supports permission denial, editable dictation and interrupted playback', async ({page},info)=>{
+  await signedIn(page,'student');
+  await page.addInitScript(()=>{
+    let denied=true;
+    window.SpeechRecognition=class {
+      start(){
+        if(denied){denied=false;this.onerror({error:'not-allowed'});return}
+        const result=[{transcript:'What is FIFO?'}];
+        result.isFinal=true;
+        queueMicrotask(()=>{this.onresult({results:[result]});this.onend()});
+      }
+      abort(){}
+      stop(){this.onend()}
+    };
+    Object.defineProperty(window,'WebSocket',{value:null});
+    Object.defineProperty(window,'speechSynthesis',{value:{
+      speak(u){window.spoken=u.text},cancel(){window.spoken='stopped'}
+    }});
+  });
+  await page.route('**/api/personal/voice/tutor',route=>route.fulfill({json:{text:'First in, first out.',citation:{timestampRange:'00:00:02 - 00:00:10',evidence:'Queue order'}}}));
+  await page.goto('/personal/video/v1');
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await button('Voice').click();
+  await button('Speak').click();
+  await expect(page.getByText(/Microphone access denied/)).toBeVisible();
+  await button('Speak').click();
+  await expect(page.getByLabel('Tutor question')).toHaveValue('What is FIFO?');
+  await button('Ask tutor').click();
+  await expect(button('Stop playback')).toBeVisible();
+  expect(await page.evaluate(()=>window.spoken)).toBe('First in, first out.');
+  await button('Stop playback').click();
+  await button('Start hands-free').click();
+  await expect(button('Interrupt')).toBeVisible();
+  await button('End conversation').click();
+  await page.setViewportSize({width:390,height:844});
+  await fits(page);
+  await page.screenshot({path:info.outputPath('voice.png')});
+});
+
+test('Text fallback viva, final cited feedback and deletion',async({page})=>{
+  await signedIn(page,'student');
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'SpeechRecognition',{value:null});
+    Object.defineProperty(window,'webkitSpeechRecognition',{value:null});
+    Object.defineProperty(window,'speechSynthesis',{value:null});
+  });
+  const session={id:'session1',language:'English',count:3,version:0,turns:[],question:'What is FIFO?',difficulty:'medium'};
+  await page.route('**/api/personal/voice/*',route=>{
+    const action=route.request().url().split('/').pop();
+    if(action==='history')return route.fulfill({json:{sessions:session.complete?[session]:[]}});
+    if(action==='remove')return route.fulfill({json:{success:true}});
+    if(action==='answer'){
+      session.turns.push({question:session.question,answer:'FIFO',topic:'Queues',score:4,feedback:['Good order'],revision:'Trace arrivals',citation:{startTime:2,transcriptExcerpt:'A queue uses FIFO'}});
+      session.version++;session.question=null;session.complete=session.turns.length===3;session.score=80;
+    }
+    if(action==='next'){session.version++;session.question='Trace removal '+session.turns.length}
+    return route.fulfill({json:{session}});
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/personal/video/v1');
+  const click=name=>page.getByRole('button',{name,exact:true}).click();
+  await click('Voice');await click('Viva');
+  await expect(page.getByText(/Speech recognition is unavailable/)).toBeVisible();
+  await click('Start viva');
+  for(let i=0;i<3;i++){
+    await page.getByLabel('Viva answer').fill('FIFO');
+    await click('Submit answer');
+    if(i<2)await click('Next question');
+  }
+  await expect(page.getByText('Viva report · 80%')).toBeVisible();
+  await page.getByText('Source excerpt',{exact:true}).first().click();
+  await expect(page.getByText('A queue uses FIFO',{exact:true}).first()).toBeVisible();
+  await click('All sessions');
+  await click('Delete viva');
+  await page.getByRole('dialog').getByText('Delete',{exact:true}).click();
+  await expect(page.getByRole('button',{name:'Delete viva'})).toHaveCount(0);
+  await fits(page);
 });

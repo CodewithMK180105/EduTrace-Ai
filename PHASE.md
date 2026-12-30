@@ -17,7 +17,7 @@ Keep Next.js, Express, and MongoDB. Express remains responsible for authenticati
 | 3.5 | Infrastructure and performance optimization | v2.1 | Complete |
 | 4 | Advanced assessments | v2.2 MVP | Implemented |
 | 5 | AI agents | v2.3 | Implemented through 5.5 |
-| 6 | Voice tutor and viva | v2.3 | 6–9 |
+| 6 | Voice tutor and viva | v2.3 | Browser speech implemented |
 | 7 | Personalized learning | v2.4 | 7–10 |
 | 8 | Model Context Protocol (MCP) | v2.5 | 5–8 |
 | 9 | Classrooms and production readiness | v3.0 | 8–12 |
@@ -245,10 +245,17 @@ The first live synthetic Gemini check stopped on a revision 503. After retry han
 
 ## Phase 6 — Voice AI and viva examinations
 
-- [ ] **6A — Push-to-talk tutor.** Add microphone permission, recording controls, speech recognition, tutor integration, speech synthesis, playback, and language selection.
-- [ ] **6B — Viva examiner.** Ask oral questions, evaluate responses, adapt follow-ups and difficulty, and generate a final report.
-- [ ] **6C — Real-time conversation.** Add WebSockets, streaming audio, voice activity detection, interruptions, and session recovery.
-- [ ] Keep raw audio storage off by default and provide explicit retention controls and a text fallback.
+**Implemented for Personal Learning using the approved browser speech APIs.** Open Library → a PDF or video → Voice. Select the scope first.
+
+- [x] **6.1 — Voice controls.** Request the microphone on user action. Show interim words, editable dictation, stop controls, language choice and typed fallback.
+- [x] **6.2 — Tutor.** Ground responses in the active selection. Show evidence and support spoken replies, replay and page or timestamp navigation.
+- [x] **6.3 — Viva.** Run 3, 5 or 10 oral questions, grade each answer, adapt follow-ups and difficulty, and display a cited report.
+- [x] **6.4 — Hands-free conversation.** Browser speech detection ends each turn. Authenticated WebSockets stream tutor text. Browser synthesis reads validated replies. Allow interruption, HTTP fallback and retry after disconnect. Resume vivas from saved turns.
+- [x] **6.5 — Privacy and testing.** EduTrace stores no raw audio. Temporary viva text expires after one hour by default, with optional 30-day retention and manual deletion.
+
+The browser-speech choice changes the original audio streaming design. The connection carries text and supports alternating turns with a manual interrupt. There is no server audio stream or simultaneous full-duplex speech. Browser recognition may use a vendor service. Language and voice availability depend on the device.
+
+Live Gemini verified a cited answer, grading and a distinct follow-up using synthetic queue text. Simulated speech and disposable MongoDB checks are separate from hardware verification. Physical microphone and speaker behavior remains unverified.
 
 **Done when** a student can discuss selected material by voice, complete a viva, and review feedback linked to the source.
 

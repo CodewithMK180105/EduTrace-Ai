@@ -200,6 +200,7 @@ module.exports = async (server, owner, peer) => {
     assert.equal(highlighted.summary.summaryCitation.evidence, 'A queue uses FIFO.');
     console.log('PDF summary, chat isolation, quiz citations and passage selection passed');
   }
+  if (fixture) await require('./checkVoice')({ server, owner, peer, payload, json, request });
   if (fixture) await require('./checkStudy')({ json, request, payload, peer });
   const deleted = await request(details, undefined, owner, 'DELETE');
   assert.equal(deleted.status, 200);

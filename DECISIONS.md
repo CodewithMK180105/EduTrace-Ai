@@ -143,3 +143,11 @@ Limit concurrent permission checks to four plans per batch and omit transcripts 
 ## D025 - Shared dropdown menus
 
 Use Radix Select for study material, question type, difficulty, Bloom’s level, language, mode, lecture and chapter choices. Render menus in a portal to avoid clipping in reader panels. Reuse the theme colors and Lucide icons. Keep visible labels, keyboard navigation, typeahead and a checkmark for selection. Keep existing option values for API submissions.
+
+## D026 - Browser speech and private practice vivas
+
+Use the user-selected browser speech recognition and synthesis APIs with the existing Gemini text service. Do not send microphone bytes to EduTrace. Disclose that browser recognition may process speech online before the user starts. Offer typing and manual playback. Stop recognition on tab hide and component unmount. Hands-free uses browser endpoint detection and restarts listening after playback. A user can explicitly interrupt.
+
+Authenticate each WebSocket turn with the existing bearer token inside the first message, restrict browser origins and recheck the user and personal selection. Stream text previews and speak the final validated response. Keep tutor history in the current interface. Resume interrupted connections with a fresh turn and retain the typed question for retry.
+
+Treat vivas as practice with separate reports, outside quiz coin awards. Bind saved text to the owner, material and exact selection. Store an active private rubric only until grading. Use optimistic concurrency to reject repeated answers. Persist feedback before requesting the next question. Raise difficulty at 4/5 or better and lower it below 3/5 unless the estimate is uncertain. Enforce expiry on reads and MongoDB TTL cleanup, with immediate manual removal.

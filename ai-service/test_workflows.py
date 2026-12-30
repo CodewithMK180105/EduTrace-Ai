@@ -186,3 +186,34 @@ def test_notes_require_distributed_evidence(client, monkeypatch, pdf):
     assert [t["evidence"][field] for t in notes["topics"]] == ([1,5,9] if pdf else [0,80,160])
     assert notes["terms"][0]["term"] == "Example"
     assert notes["takeaways"] == ["Recap"]
+
+
+def test_spoken_chat_language(client, monkeypatch):
+    async def reply(schema, messages):
+        assert "spoken explanation in Spanish" in messages[0][1]
+        return schema(text="Primero en entrar, primero en salir.", source=0)
+
+    monkeypatch.setattr(w, "generate", reply)
+    answer = client.post("/ai/chat/passages", json=dict(source, question="FIFO?", language="Spanish"))
+    assert answer.status_code == 200
+    assert answer.json()["evidence"]["startTime"] == 12
+
+
+def test_viva_uses_prior_feedback_and_rejects_duplicate(client, monkeypatch):
+    previous = dict(question="Describe FIFO.", score=2, revision="Explain arrival order.")
+    calls = []
+
+    async def reply(schema, messages):
+        calls.append(messages)
+        assert json.loads(messages[1][1])["prior_turns"] == [previous]
+        question = previous["question"] if len(calls) == 1 else "Which entry leaves first?"
+        return schema(written=[dict(kind="short", question=question, topic="Queues",
+            expectedAnswer="Oldest first", source=0,
+            rubric=[dict(description="Order", marks=3), dict(description="Reason", marks=2)])])
+
+    monkeypatch.setattr(w, "generate", reply)
+    result = client.post("/ai/quiz/written", json=dict(source, viva=True, previous=[previous],
+                         difficulty="easy", kinds=["short"], marks=5))
+    assert result.status_code == 200
+    assert len(calls) == 2
+    assert result.json()["written"][0]["question"] != previous["question"]

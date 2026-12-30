@@ -12,24 +12,24 @@ const app = express();
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 // CORS configuration
+const allowedOrigins = [
+  'http://localhost:3000',
+  'https://localhost:3000',
+  'http://localhost:3001',
+  'https://localhost:3001',
+  'http://127.0.0.1:3000',
+  'https://127.0.0.1:3000',
+  'http://127.0.0.1:3001',
+  'https://127.0.0.1:3001',
+  frontendOrigin,
+].filter(Boolean);
+
 const corsOptions = {
   origin: function (origin, callback) {
     // Allow requests with no origin (like mobile apps or curl requests)
     if (!origin) return callback(null, true);
     
     // Allowed origins for development and production
-    const allowedOrigins = [
-      'http://localhost:3000',
-      'https://localhost:3000',
-      'http://localhost:3001',
-      'https://localhost:3001',
-      'http://127.0.0.1:3000',
-      'https://127.0.0.1:3000',
-      'http://127.0.0.1:3001',
-      'https://127.0.0.1:3001',
-      frontendOrigin,
-    ].filter(Boolean);
-    
     if (allowedOrigins.includes(origin)) {
       callback(null, true);
     } else {
@@ -64,5 +64,6 @@ app.use('/api/transcription', require('./routes/transcription'));
 connectDB().then(() => {
   require('./services/indexJobs').start();
   const server = app.listen(port, () => console.log(`Server running on port ${port}`));
+  require('./services/voiceSocket')(server, allowedOrigins);
   server.timeout = 600000;
 });

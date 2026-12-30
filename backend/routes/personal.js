@@ -17,6 +17,7 @@ for (const action of ['explain', 'summarize', 'assess']) {
   router.post('/agents/' + action, protect, trace(action), agents.study(action));
 }
 
+router.post('/voice/:action', protect, require('../controllers/voice').handle);
 router.post('/video', protect, submitVideo);
 router.post('/pdf', protect, express.raw({ type: 'application/pdf', limit: '8mb', inflate: false }), documents.upload);
 router.get('/pdf/:id/file', protect, documents.file);

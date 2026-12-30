@@ -6,7 +6,7 @@ EduTrace supports YouTube lectures, text PDFs, summaries, contextual chat, selec
 
 ## Current state
 
-**Phase 5 is implemented through 5.5. Phase 6 voice is next. Phase 7 can proceed independently. Phase 3 is implemented in Personal Learning. A live SerpApi request returned 402 captions. The fresh development database is separate from the old data. Phase 0 remains open.** Use [PHASE.md](PHASE.md) for the completion checklist and [DECISIONS.md](DECISIONS.md) for architectural decisions. Update this summary when implementation, verification, or the next priority changes.
+**Phase 6 browser voice and practice vivas are implemented. Phase 7 adaptive learning is next. Phase 3 is implemented in Personal Learning. A live SerpApi request returned 402 captions. The fresh development database is separate from the old data. Phase 0 remains open.** Use [PHASE.md](PHASE.md) for the completion checklist and [DECISIONS.md](DECISIONS.md) for architectural decisions. Update this summary when implementation, verification, or the next priority changes.
 
 | Area | Current implementation |
 | --- | --- |
@@ -20,7 +20,7 @@ EduTrace supports YouTube lectures, text PDFs, summaries, contextual chat, selec
 
 ## Verification
 
-The latest local checks passed 31 backend tests, 45 Python tests, 15 Chrome UI tests, the Next.js production build, Docker Compose configuration validation, and the [offline smoke test](ai-service/smoke.py). The smoke test runs Express and FastAPI over HTTP, with a synthetic transcript, simulated model, and in-memory persistence. It covers submission through grading and rewards.
+The latest local checks passed 33 backend tests, 47 Python tests, 17 Chrome UI tests, the Next.js production build, Docker Compose configuration validation, and the [offline smoke test](ai-service/smoke.py). The smoke test runs Express and FastAPI over HTTP, with a synthetic transcript, simulated model, and in-memory persistence. It covers submission through grading and rewards.
 
 The live Gemini run also passed summary generation, two chat turns, quiz generation, grading, rewards and results with synthetic content and in-memory persistence. A live [retrieval check](ai-service/check_retrieval.py) cited 01:12:00 on a synthetic 90-minute timeline and rejected an unrelated question. A [disposable MongoDB check](backend/scripts/checkSources.js) verified repeatable backfill, quiz references, personal and classroom history isolation, and enrollment revocation. A live YouTube transcript was retrieved separately. Docker container startup remains unverified. Application data was not bulk migrated. See the [service instructions](ai-service/README.md) for setup and testing. The supported quiz flow starts in Personal Learning. The legacy /test page still references an unrelated missing endpoint.
 
@@ -109,3 +109,11 @@ Restart Express and FastAPI. Optional backend setting EDUTRACE_WORKFLOW_TRACE=1 
 ## Interface follow-up - Dropdown menus
 
 All frontend select fields now use the shared Radix Select component with themed pop-up menus. The production build and 15 fixture Chrome tests passed, including mobile keyboard navigation, focus restoration, question type changes and the default exam timer. No backend changes were required for the dropdown update.
+
+## Phase 6 voice studio
+
+Restart Express, FastAPI and Next.js after updating. The backend package includes ws. Keep the existing Gemini settings. Deployed proxies need WebSocket upgrades on /api/personal/voice/live and a matching allowed frontend origin. For microphone use, open the site on localhost or HTTPS.
+
+Open Library → material → Voice. Tutor supports editable dictation, hands-free turns, interruption, replay and typing. Viva supports 3, 5 or 10 questions and cited feedback. Return to the same material selection and choose Viva to reopen or delete recent sessions. Tutor conversation history is in memory. Viva text expires in one hour unless 30 days is selected. No audio files are saved. Recognition may use the browser vendor's online service.
+
+Verification passed 33 Node tests, 47 Python tests, 17 Chrome tests, production frontend build and both offline integration suites. Browser speech was simulated. A live Gemini check used synthetic text for a cited tutor answer, grading and a distinct follow-up. Microphone, physical playback and deployed WebSocket proxy behavior have not been verified.

@@ -6,6 +6,7 @@ from pathlib import Path
 import secrets
 import socket
 import re
+import json
 import subprocess
 import sys
 
@@ -34,7 +35,9 @@ async def fixture(schema, messages):
                       terms=[dict(term="FIFO", definition="First in, first out.")],
                       takeaways=["Trace items in arrival order."])
     if schema is workflows.Prompts:
-        return schema(written=[dict(kind="short", question="How does a queue remove entries?",
+        prior = json.loads(messages[1][1]).get("prior_turns", [])
+        question = f"Trace queue removal after adding {len(prior)+1} entries." if prior else "How does a queue remove entries?"
+        return schema(written=[dict(kind="short", question=question,
             expectedAnswer="FIFO removes the oldest first.", topic="Queues", source=0,
             rubric=[dict(description="Names FIFO", marks=2), dict(description="Explains order", marks=3)])])
     if schema is workflows.Grades:
