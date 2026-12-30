@@ -151,3 +151,15 @@ Use the user-selected browser speech recognition and synthesis APIs with the exi
 Authenticate each WebSocket turn with the existing bearer token inside the first message, restrict browser origins and recheck the user and personal selection. Stream text previews and speak the final validated response. Keep tutor history in the current interface. Resume interrupted connections with a fresh turn and retain the typed question for retry.
 
 Treat vivas as practice with separate reports, outside quiz coin awards. Bind saved text to the owner, material and exact selection. Store an active private rubric only until grading. Use optimistic concurrency to reject repeated answers. Persist feedback before requesting the next question. Raise difficulty at 4/5 or better and lower it below 3/5 unless the estimate is uncertain. Enforce expiry on reads and MongoDB TTL cleanup, with immediate manual removal.
+
+## D027 - Past results interactions
+
+Keep the source filter labels on one line and move one indicator between three equal columns. Expand search on focus and retain the expanded field when it contains text. Use the shared Radix menu for date and score sorting with the actual popover origin. Preserve the results heading and toolbar during loading. Respect reduced motion.
+
+## D028 - Personalized learning and practice
+
+Derive the profile from currently visible completed quiz attempts, completed vivas within their retention period and linked practice outcomes. Recheck source access on each request. Exclude unresolved classroom marks and keep topic names separate across materials and classrooms. Normalize each question to a percentage, average the questions per session and topic, then weight the latest session at 40% and the previous estimate at 60%. Start with the first observed score. This is a study heuristic, not a validated measure of proficiency.
+
+Use easy practice below 60%, medium from 60% to below 85%, and hard from 85%. Practice uses Gemini with an authorized source excerpt and a prior question to avoid repeating it verbatim. Give one pending question per learner and topic for up to an hour. Clear the private prompt on submission and retain the outcome separately from rewarded quizzes.
+
+Generate flashcards directly from authorized feedback and excerpts. Retry missed recall in ten minutes. Schedule successive correct recalls after 1, 3, 7, 14 and 30 days, capped at 30. Ratings affect timing and activity only. Default to five daily actions. Use the browser time zone for calendar days. Count graded questions and card reviews toward the goal, and compare question averages over the current and previous seven days. Data derived from a viva expires with it.

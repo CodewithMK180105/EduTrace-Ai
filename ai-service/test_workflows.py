@@ -217,3 +217,22 @@ def test_viva_uses_prior_feedback_and_rejects_duplicate(client, monkeypatch):
     assert result.status_code == 200
     assert len(calls) == 2
     assert result.json()["written"][0]["question"] != previous["question"]
+
+
+def test_targeted_reassessment_requires_new_question(client, monkeypatch):
+    calls = []
+
+    async def reply(schema, messages):
+        data = json.loads(messages[1][1])
+        assert data["focus"] == "Queues"
+        assert data["previous_question"] == question["question"]
+        calls.append(1)
+        text = question["question"] if len(calls) == 1 else "What order does a queue use?"
+        return schema(mcqs=[dict(question, question=text)])
+
+    monkeypatch.setattr(w, "generate", reply)
+    result = client.post("/ai/quiz/generate", json=dict(source, count=1, focus="Queues",
+                         previousQuestion=question["question"]))
+    assert result.status_code == 200
+    assert len(calls) == 2
+    assert result.json()["mcqs"][0]["question"] != question["question"]

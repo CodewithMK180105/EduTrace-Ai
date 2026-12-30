@@ -48,7 +48,14 @@ module.exports = async function checkVoice({ server, owner, peer, payload, json,
   }
   assert.equal(session.score, 50);
   assert.equal(new Set(session.turns.map(t => t.question)).size, 3);
+  const cards = async () => (await json('/personal/learning')).flashcards.filter(c=>c.id.startsWith(id + ':'));
+  assert.equal((await cards()).length, 3);
   await json(base + 'remove', { ...payload, id });
+  assert.equal((await cards()).length, 0);
+  assert.equal((await json(base + 'history', payload)).sessions.length, 0);
+  const expiring = (await json(base + 'start', { ...goal, keep: true })).session;
+  assert.ok(Date.parse(expiring.expiresAt) - Date.now() > 29 * 86400000);
+  await require('../models/Viva').updateOne({ _id: expiring.id }, { expiresAt: new Date(0) });
   assert.equal((await json(base + 'history', payload)).sessions.length, 0);
   console.log('Voice socket, authentication, scoped tutor, viva concurrency, recovery, scoring and removal passed');
 };

@@ -45,6 +45,10 @@ async def fixture(schema, messages):
             criteria=[dict(index=0, score=2, feedback="Names FIFO"),
                       dict(index=1, score=0.5, feedback="Order is incomplete")])])
     if schema is workflows.Questions:
+        if json.loads(messages[1][1]).get("focus"):
+            return schema(mcqs=[dict(question="A enters before B. Who leaves a FIFO queue first?",
+                options=["A", "B", "Both", "Neither"], correctAnswer="A",
+                explanation="A arrived first.", source=0, topic="Queues")])
         if re.search(r"Write exactly 5 distinct hard MCQs", messages[0][1]):
             return schema(mcqs=[dict(question=f"After enqueueing {n}, {n+1}, {n+2} and removing once, which is next?",
                 options=[str(n+1), str(n), str(n+2), "Empty"], correctAnswer="A",

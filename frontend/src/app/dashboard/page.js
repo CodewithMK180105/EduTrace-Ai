@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, FileText, Users, MessagesSquare, Video, Gift, ClipboardList } from 'lucide-react';
+import { ArrowRight, BookOpen, FileText, Users, MessagesSquare, Video, Gift, ClipboardList, Target } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Button, Loader } from '@/components/ui/Button';
 import { Access, useResource, Stats } from '@/components/ui/Workspace';
@@ -83,6 +83,12 @@ function Overview() {
         </section>
         <aside className="side">
           <h3>Quick links</h3>
+          {student && (
+            <Link className="list-row" href="/learning">
+              <Target /> My learning
+              <ArrowRight size={18} />
+            </Link>
+          )}
           <Link className="list-row" href="/results">
             <ClipboardList /> Past results
           </Link>

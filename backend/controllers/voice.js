@@ -76,6 +76,7 @@ exports.handle = async (req, res) => {
     if (!session) return res.status(404).json({ message: 'Viva unavailable or expired.' });
     if (action === 'remove') {
       await Viva.deleteOne({ ...key, _id: session.id });
+      await require('../models/Learning').clear({ owner, vivaId: session.id });
       return res.json({ success: true });
     }
     if (body.version !== session.__v || session.turns.length === session.count) {

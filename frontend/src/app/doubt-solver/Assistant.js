@@ -277,6 +277,7 @@ function Recent() {
   }, [cursor]);
   return (
     <aside className={s.recent}>
+      <Link className="text-link" href="/learning">My learning · Flashcards and weekly progress →</Link>
       <h2>
         <History size={19} />
         Saved plans

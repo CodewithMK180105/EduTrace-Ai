@@ -6,7 +6,7 @@ EduTrace supports YouTube lectures, text PDFs, summaries, contextual chat, selec
 
 ## Current state
 
-**Phase 6 browser voice and practice vivas are implemented. Phase 7 adaptive learning is next. Phase 3 is implemented in Personal Learning. A live SerpApi request returned 402 captions. The fresh development database is separate from the old data. Phase 0 remains open.** Use [PHASE.md](PHASE.md) for the completion checklist and [DECISIONS.md](DECISIONS.md) for architectural decisions. Update this summary when implementation, verification, or the next priority changes.
+**Phase 7 personalized and adaptive learning is implemented. Phase 8 MCP integration is next. Phase 3 is implemented in Personal Learning. A live SerpApi request returned 402 captions. The fresh development database is separate from the old data. Phase 0 remains open.** Use [PHASE.md](PHASE.md) for the completion checklist and [DECISIONS.md](DECISIONS.md) for architectural decisions. Update this summary when implementation, verification, or the next priority changes.
 
 | Area | Current implementation |
 | --- | --- |
@@ -20,7 +20,7 @@ EduTrace supports YouTube lectures, text PDFs, summaries, contextual chat, selec
 
 ## Verification
 
-The latest local checks passed 33 backend tests, 47 Python tests, 17 Chrome UI tests, the Next.js production build, Docker Compose configuration validation, and the [offline smoke test](ai-service/smoke.py). The smoke test runs Express and FastAPI over HTTP, with a synthetic transcript, simulated model, and in-memory persistence. It covers submission through grading and rewards.
+The latest local checks passed 38 backend tests, 48 Python tests, 19 Chrome UI tests, the Next.js production build, Docker Compose configuration validation, and the [offline smoke test](ai-service/smoke.py). The smoke test runs Express and FastAPI over HTTP, with a synthetic transcript, simulated model, and in-memory persistence. It covers submission through grading and rewards.
 
 The live Gemini run also passed summary generation, two chat turns, quiz generation, grading, rewards and results with synthetic content and in-memory persistence. A live [retrieval check](ai-service/check_retrieval.py) cited 01:12:00 on a synthetic 90-minute timeline and rejected an unrelated question. A [disposable MongoDB check](backend/scripts/checkSources.js) verified repeatable backfill, quiz references, personal and classroom history isolation, and enrollment revocation. A live YouTube transcript was retrieved separately. Docker container startup remains unverified. Application data was not bulk migrated. See the [service instructions](ai-service/README.md) for setup and testing. The supported quiz flow starts in Personal Learning. The legacy /test page still references an unrelated missing endpoint.
 
@@ -117,3 +117,13 @@ Restart Express, FastAPI and Next.js after updating. The backend package include
 Open Library → material → Voice. Tutor supports editable dictation, hands-free turns, interruption, replay and typing. Viva supports 3, 5 or 10 questions and cited feedback. Return to the same material selection and choose Viva to reopen or delete recent sessions. Tutor conversation history is in memory. Viva text expires in one hour unless 30 days is selected. No audio files are saved. Recognition may use the browser vendor's online service.
 
 Verification passed 33 Node tests, 47 Python tests, 17 Chrome tests, production frontend build and both offline integration suites. Browser speech was simulated. A live Gemini check used synthetic text for a cited tutor answer, grading and a distinct follow-up. Microphone, physical playback and deployed WebSocket proxy behavior have not been verified.
+
+## Past results interface
+
+Implemented expanding search, row skeleton handoff, sliding filter indicator and anchored sorting by date or score. Production build and 18 Chrome fixture tests passed, including layout checks at 320, 390 and 744 pixels.
+
+## Phase 7 adaptive learning
+
+Restart Express, FastAPI and the frontend. Open Dashboard → My learning or /learning as a student. No new provider or credentials are needed. Existing completed quizzes and unexpired vivas populate the profile. Plan prioritizes weak topics with source-based practice. Cards schedules recall. Weekly compares the last seven calendar days with the previous seven in the browser time zone. See D028 for the scoring policy.
+
+The production build, 38 backend, 48 Python and 19 Chrome tests and both offline smoke suites passed. Disposable MongoDB checks covered different users, a 50% to 70% mastery update, duplicate ratings, regrading, revoked access and viva removal. A live Gemini check retried a 503 and produced a new cited question on synthetic material. No live Atlas workflow was used for Phase 7.

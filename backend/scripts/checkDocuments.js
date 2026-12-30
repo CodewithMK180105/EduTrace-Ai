@@ -93,6 +93,7 @@ module.exports = async (server, owner, peer) => {
     assert.equal((await json(chat + '/history', { selection })).sessions.length, 1);
   }
   const fixture = process.env.ASSESSMENT_FIXTURE;
+  if (fixture) await require('../models/User').updateOne({ _id: owner.id }, { role: 'student' });
   if (fixture) {
     const { plan } = await json('/personal/agents/plan', { question: 'One difficult question then grade and review' });
     assert.deepEqual(plan.steps, ['assess', 'evaluate', 'revise']);
@@ -200,6 +201,7 @@ module.exports = async (server, owner, peer) => {
     assert.equal(highlighted.summary.summaryCitation.evidence, 'A queue uses FIFO.');
     console.log('PDF summary, chat isolation, quiz citations and passage selection passed');
   }
+  if (fixture) await require('./checkLearning')({ json, request, peer, owner });
   if (fixture) await require('./checkVoice')({ server, owner, peer, payload, json, request });
   if (fixture) await require('./checkStudy')({ json, request, payload, peer });
   const deleted = await request(details, undefined, owner, 'DELETE');

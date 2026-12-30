@@ -157,3 +157,7 @@ A plan accepts at most six distinct steps. Resume allows ten transitions to boun
 Browser recognition supplies text and browser synthesis plays replies. No additional provider keys are required. The existing chat and passage endpoints accept an optional language for concise spoken explanations. Written question generation accepts viva mode and previous question, score and revision data for adaptive follow-ups. The grading endpoint continues to use private rubrics.
 
 Express exposes authenticated POST actions under `/api/personal/voice/` for tutor, history, start, answer, next and remove. The live socket at `/api/personal/voice/live` accepts one authenticated JSON turn per connection and streams text previews before the final cited reply. Configure origin and upgrade forwarding when deploying behind a proxy. The document smoke suite tests the socket locally.
+
+### Adaptive learning
+
+The student page at /learning calls Express under /api/personal/learning. GET the profile with an optional IANA zone query parameter, PUT /goal with an integer goal of 1–100, POST /review with a card id, version and boolean recalled, POST /practice with a profile topic ID, and POST /answer with the practice id and an answer letter. Practice uses the existing Gemini question workflow with optional focus and previousQuestion fields. No credentials or additional service are needed. Flashcards, scoring and scheduling run locally on the backend. The document smoke suite exercises these operations using temporary records.

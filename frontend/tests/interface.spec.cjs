@@ -566,14 +566,14 @@ test('Review from results binds the selected attempt', async ({ page }) => {
   await expect(page.getByText('Already saved')).toBeVisible();
 });
 
-test('Themed dropdowns support keyboard selection and Escape on mobile', async ({page}, info) => {
+test('Themed dropdowns support keyboard selection and Escape on mobile', async ({ page }, info) => {
   await signedIn(page, 'student');
-  await page.setViewportSize({width:390,height:844});
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/personal/video/v1');
-  const difficulty = page.getByRole('combobox', {name:'Difficulty'});
+  const difficulty = page.getByRole('combobox', { name: 'Difficulty' });
   await expect(difficulty).toHaveText('Medium');
   await difficulty.press('Enter');
-  await expect(page.getByRole('option',{name:'Hard'})).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Hard' })).toBeVisible();
   await expect(page.getByRole('option', { name: 'Medium' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('option', { name: 'Hard' })).toBeFocused();
@@ -581,38 +581,63 @@ test('Themed dropdowns support keyboard selection and Escape on mobile', async (
   await expect(difficulty).toHaveText('Hard');
   await page.getByLabel('Use dark theme').click();
   await difficulty.click();
-  await expect(page.getByRole('option',{name:'Hard'})).toHaveAttribute('data-state','checked');
-  await page.screenshot({path:info.outputPath('dropdown.png')});
+  await expect(page.getByRole('option', { name: 'Hard' })).toHaveAttribute('data-state', 'checked');
+  await page.screenshot({ path: info.outputPath('dropdown.png') });
   await fits(page);
   await page.keyboard.press('Escape');
   await expect(difficulty).toBeFocused();
-  await page.getByRole('combobox',{name:'Mode'}).click();
-  await page.getByRole('option',{name:'Exam'}).click();
+  await page.getByRole('combobox', { name: 'Mode' }).click();
+  await page.getByRole('option', { name: 'Exam' }).click();
   await expect(page.getByLabel('Minutes')).toHaveValue('30');
 });
 
-test('Voice tutor supports permission denial, editable dictation and interrupted playback', async ({page},info)=>{
-  await signedIn(page,'student');
-  await page.addInitScript(()=>{
-    let denied=true;
-    window.SpeechRecognition=class {
-      start(){
-        if(denied){denied=false;this.onerror({error:'not-allowed'});return}
-        const result=[{transcript:'What is FIFO?'}];
-        result.isFinal=true;
-        queueMicrotask(()=>{this.onresult({results:[result]});this.onend()});
+test('Voice tutor supports permission denial, editable dictation and interrupted playback', async ({
+  page,
+}, info) => {
+  await signedIn(page, 'student');
+  await page.addInitScript(() => {
+    let denied = true;
+    window.SpeechRecognition = class {
+      start() {
+        if (denied) {
+          denied = false;
+          this.onerror({ error: 'not-allowed' });
+          return;
+        }
+        const result = [{ transcript: 'What is FIFO?' }];
+        result.isFinal = true;
+        queueMicrotask(() => {
+          this.onresult({ results: [result] });
+          this.onend();
+        });
       }
-      abort(){}
-      stop(){this.onend()}
+      abort() {}
+      stop() {
+        this.onend();
+      }
     };
-    Object.defineProperty(window,'WebSocket',{value:null});
-    Object.defineProperty(window,'speechSynthesis',{value:{
-      speak(u){window.spoken=u.text},cancel(){window.spoken='stopped'}
-    }});
+    Object.defineProperty(window, 'WebSocket', { value: null });
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        speak(u) {
+          window.spoken = u.text;
+        },
+        cancel() {
+          window.spoken = 'stopped';
+        },
+      },
+    });
   });
-  await page.route('**/api/personal/voice/tutor',route=>route.fulfill({json:{text:'First in, first out.',citation:{timestampRange:'00:00:02 - 00:00:10',evidence:'Queue order'}}}));
+  await page.route('**/api/personal/voice/tutor', (route) =>
+    route.fulfill({
+      json: {
+        text: 'First in, first out.',
+        citation: { timestampRange: '00:00:02 - 00:00:10', evidence: 'Queue order' },
+      },
+    }),
+  );
   await page.goto('/personal/video/v1');
-  const button=name=>page.getByRole('button',{name,exact:true});
+  const button = (name) => page.getByRole('button', { name, exact: true });
   await button('Voice').click();
   await button('Speak').click();
   await expect(page.getByText(/Microphone access denied/)).toBeVisible();
@@ -620,52 +645,260 @@ test('Voice tutor supports permission denial, editable dictation and interrupted
   await expect(page.getByLabel('Tutor question')).toHaveValue('What is FIFO?');
   await button('Ask tutor').click();
   await expect(button('Stop playback')).toBeVisible();
-  expect(await page.evaluate(()=>window.spoken)).toBe('First in, first out.');
+  expect(await page.evaluate(() => window.spoken)).toBe('First in, first out.');
   await button('Stop playback').click();
   await button('Start hands-free').click();
   await expect(button('Interrupt')).toBeVisible();
   await button('End conversation').click();
-  await page.setViewportSize({width:390,height:844});
+  await page.setViewportSize({ width: 390, height: 844 });
   await fits(page);
-  await page.screenshot({path:info.outputPath('voice.png')});
+  await page.screenshot({ path: info.outputPath('voice.png') });
 });
 
-test('Text fallback viva, final cited feedback and deletion',async({page})=>{
-  await signedIn(page,'student');
-  await page.addInitScript(()=>{
-    Object.defineProperty(window,'SpeechRecognition',{value:null});
-    Object.defineProperty(window,'webkitSpeechRecognition',{value:null});
-    Object.defineProperty(window,'speechSynthesis',{value:null});
+test('Text fallback viva, final cited feedback and deletion', async ({ page }) => {
+  await signedIn(page, 'student');
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'SpeechRecognition', { value: null });
+    Object.defineProperty(window, 'webkitSpeechRecognition', { value: null });
+    Object.defineProperty(window, 'speechSynthesis', { value: null });
   });
-  const session={id:'session1',language:'English',count:3,version:0,turns:[],question:'What is FIFO?',difficulty:'medium'};
-  await page.route('**/api/personal/voice/*',route=>{
-    const action=route.request().url().split('/').pop();
-    if(action==='history')return route.fulfill({json:{sessions:session.complete?[session]:[]}});
-    if(action==='remove')return route.fulfill({json:{success:true}});
-    if(action==='answer'){
-      session.turns.push({question:session.question,answer:'FIFO',topic:'Queues',score:4,feedback:['Good order'],revision:'Trace arrivals',citation:{startTime:2,transcriptExcerpt:'A queue uses FIFO'}});
-      session.version++;session.question=null;session.complete=session.turns.length===3;session.score=80;
+  const session = {
+    id: 'session1',
+    language: 'English',
+    count: 3,
+    version: 0,
+    turns: [],
+    question: 'What is FIFO?',
+    difficulty: 'medium',
+  };
+  await page.route('**/api/personal/voice/*', (route) => {
+    const action = route.request().url().split('/').pop();
+    if (action === 'history')
+      return route.fulfill({ json: { sessions: session.complete ? [session] : [] } });
+    if (action === 'remove') return route.fulfill({ json: { success: true } });
+    if (action === 'answer') {
+      session.turns.push({
+        question: session.question,
+        answer: 'FIFO',
+        topic: 'Queues',
+        score: 4,
+        feedback: ['Good order'],
+        revision: 'Trace arrivals',
+        citation: { startTime: 2, transcriptExcerpt: 'A queue uses FIFO' },
+      });
+      session.version++;
+      session.question = null;
+      session.complete = session.turns.length === 3;
+      session.score = 80;
     }
-    if(action==='next'){session.version++;session.question='Trace removal '+session.turns.length}
-    return route.fulfill({json:{session}});
+    if (action === 'next') {
+      session.version++;
+      session.question = 'Trace removal ' + session.turns.length;
+    }
+    return route.fulfill({ json: { session } });
   });
-  await page.setViewportSize({width:390,height:844});
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/personal/video/v1');
-  const click=name=>page.getByRole('button',{name,exact:true}).click();
-  await click('Voice');await click('Viva');
+  const click = (name) => page.getByRole('button', { name, exact: true }).click();
+  await click('Voice');
+  await click('Viva');
   await expect(page.getByText(/Speech recognition is unavailable/)).toBeVisible();
   await click('Start viva');
-  for(let i=0;i<3;i++){
+  for (let i = 0; i < 3; i++) {
     await page.getByLabel('Viva answer').fill('FIFO');
     await click('Submit answer');
-    if(i<2)await click('Next question');
+    if (i < 2) await click('Next question');
   }
   await expect(page.getByText('Viva report · 80%')).toBeVisible();
-  await page.getByText('Source excerpt',{exact:true}).first().click();
-  await expect(page.getByText('A queue uses FIFO',{exact:true}).first()).toBeVisible();
+  await page.getByText('Source excerpt', { exact: true }).first().click();
+  await expect(page.getByText('A queue uses FIFO', { exact: true }).first()).toBeVisible();
   await click('All sessions');
   await click('Delete viva');
-  await page.getByRole('dialog').getByText('Delete',{exact:true}).click();
-  await expect(page.getByRole('button',{name:'Delete viva'})).toHaveCount(0);
+  await page.getByRole('dialog').getByText('Delete', { exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Delete viva' })).toHaveCount(0);
   await fits(page);
+});
+
+test('Results handoff, filter glide, expanding search and anchored sort', async ({ page }, info) => {
+  await signedIn(page, 'student');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  let release;
+  const wait = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/quiz/history', async (route) => {
+    await wait;
+    await route.fulfill({
+      json: {
+        attempts: [
+          {
+            quizId: 'q1',
+            attemptId: 'a1',
+            title: 'Database fundamentals',
+            totalScore: 60,
+            completedAt: '2026-12-27',
+            format: 'practice',
+            difficulty: 'medium',
+            questions: 10,
+          },
+          {
+            quizId: 'q2',
+            attemptId: 'a2',
+            title: 'Network protocols',
+            classroom: 'Systems',
+            totalScore: 90,
+            completedAt: '2026-12-26',
+          },
+        ],
+      },
+    });
+  });
+  await page.goto('/results');
+  const skeleton = page.getByRole('status', { name: 'Loading results' });
+  await expect(skeleton).toBeVisible();
+  release();
+  await expect(page.getByText('Database fundamentals')).toBeVisible();
+  await expect(skeleton).toHaveCount(0);
+  const search = page.getByLabel('Search results');
+  const width = (await search.boundingBox()).width;
+  await search.focus();
+  await expect.poll(async () => (await search.boundingBox()).width).toBeGreaterThan(width + 100);
+  await search.fill('database');
+  await expect(page.getByText('Network protocols')).toHaveCount(0);
+  await search.press('Escape');
+  await search.press('Escape');
+  await page.getByRole('combobox', { name: 'Sort results' }).click();
+  await expect(page.getByRole('option', { name: 'Highest score' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('sort.png'), animations: 'disabled' });
+  await page.getByRole('option', { name: 'Highest score' }).click();
+  await expect(page.locator('a.list-row').first()).toContainText('Network protocols');
+  for (const w of [744, 390, 320]) {
+    await page.setViewportSize({ width: w, height: 740 });
+    const group = page.getByRole('group', { name: 'Assessment source' });
+    await group.getByText('Personal').click();
+    await expect(page.getByText('Network protocols')).toHaveCount(0);
+    await group.getByText('Classes').click();
+    await expect(page.getByText('Database fundamentals')).toHaveCount(0);
+    await expect.poll(async () => (await group.boundingBox()).height).toBeLessThan(54);
+    await fits(page);
+    if (w === 390)
+      await page.screenshot({ path: info.outputPath('mobile-results.png'), animations: 'disabled' });
+  }
+});
+
+test('Learning plan, goal, flashcard review and adaptive practice', async ({ page }, info) => {
+  await signedIn(page, 'student');
+  const topic = {
+    id: 't',
+    name: 'Queue operations',
+    title: 'Data structures',
+    mastery: 50,
+    latest: 50,
+    difficulty: 'easy',
+    sessions: 2,
+    action: 'Revisit the source and try a simpler question',
+    focus: 'c',
+    due: 1,
+  };
+  const card = {
+    id: 'c',
+    front: 'Which item leaves the queue first?',
+    back: 'The earliest arrival.',
+    topicId: 't',
+    videoId: 'v1',
+    version: 0,
+    citation: { pageNumber: 3 },
+  };
+  const profile = {
+    goal: 5,
+    progress: 2,
+    topics: [
+      topic,
+      {
+        ...topic,
+        id: 'u',
+        name: 'Stacks',
+        latest: 90,
+        mastery: 90,
+        due: 0,
+        difficulty: 'hard',
+        action: 'Try a harder question to reinforce recall',
+      },
+    ],
+    flashcards: [card],
+    report: {
+      current: { questions: 8, reviews: 2, average: 70 },
+      previous: { average: 50 },
+      days: [1, 2, 3, 4, 5, 6, 7].map((i) => ({
+        date: '2026-06-0' + i,
+        questions: i % 3,
+        reviews: i % 4,
+      })),
+    },
+  };
+  await page.route('**/api/personal/learning**', (route) => {
+    const action = new URL(route.request().url()).pathname.split('/').pop();
+    const body = route.request().postDataJSON();
+    let json = profile;
+    if (action === 'goal') profile.goal = body.goal;
+    if (action === 'review') {
+      profile.flashcards = [];
+      topic.due = 0;
+      profile.progress++;
+      json = { due: '2032-12-01T00:00:00Z' };
+    }
+    if (action === 'practice')
+      json = {
+        id: 'check',
+        topic: 't',
+        difficulty: 'easy',
+        question: 'A enters before B. Who leaves first?',
+        options: [
+          { label: 'A', text: 'A' },
+          { label: 'B', text: 'B' },
+        ],
+      };
+    if (action === 'answer') {
+      topic.mastery = 70;
+      topic.difficulty = 'medium';
+      topic.latest = 100;
+      topic.sessions++;
+      json = {
+        correct: true,
+        solution: 'A',
+        explanation: 'A arrived first.',
+        citation: card.citation,
+        videoId: 'v1',
+      };
+    }
+    return route.fulfill({ json });
+  });
+  await page.goto('/dashboard');
+  await page.getByText('My learning', { exact: true }).click();
+  await expect(page.getByText('50% mastery')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('learning.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fits(page);
+  const click = (name) => page.getByRole('button', { name, exact: true }).click();
+  await click('Edit goal');
+  await page.getByLabel('Daily goal', { exact: true }).fill('8');
+  await click('Save');
+  await expect(page.getByText(/2 of 8 questions/)).toBeVisible();
+  await click('Review 1 card');
+  await click('Reveal answer');
+  await expect(page.getByText('The earliest arrival.')).toBeVisible();
+  await expect(page.getByText('Page 3')).toHaveAttribute('href', '/personal/video/v1?page=3');
+  await click('Got it');
+  await expect(page.getByText(/No cards due/)).toBeVisible();
+  await click('Plan');
+  await click('Practice · easy');
+  await click('A. A');
+  await click('Check answer');
+  await expect(page.getByText('Correct · 70% mastery')).toBeVisible();
+  await click('See updated plan');
+  await expect(page.getByText('Practice · medium')).toBeVisible();
+  await click('Weekly');
+  await expect(page.getByText(/20 percentage points above/)).toBeVisible();
+  await fits(page);
+  await page.screenshot({ path: info.outputPath('week.png') });
 });

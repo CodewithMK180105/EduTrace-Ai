@@ -18,7 +18,7 @@ Keep Next.js, Express, and MongoDB. Express remains responsible for authenticati
 | 4 | Advanced assessments | v2.2 MVP | Implemented |
 | 5 | AI agents | v2.3 | Implemented through 5.5 |
 | 6 | Voice tutor and viva | v2.3 | Browser speech implemented |
-| 7 | Personalized learning | v2.4 | 7–10 |
+| 7 | Personalized learning | v2.4 | Implemented |
 | 8 | Model Context Protocol (MCP) | v2.5 | 5–8 |
 | 9 | Classrooms and production readiness | v3.0 | 8–12 |
 | | **Total** | | **58–87** |
@@ -261,11 +261,15 @@ Live Gemini verified a cited answer, grading and a distinct follow-up using synt
 
 ## Phase 7 — Personalized and adaptive learning
 
-- [ ] Build learning profiles and track topic mastery from assessment history.
-- [ ] Identify weak concepts, adapt question difficulty, and recommend targeted revision.
-- [ ] Generate flashcards and schedule spaced repetition.
-- [ ] Create study plans, daily goals, and weekly performance reports.
-- [ ] Reassess weak topics and update recommendations as performance changes.
+**Implemented.** Open Dashboard → My learning. The page is also linked from Past results and Ask AI.
+
+- [x] **7.1 — Profiles.** Compute topic mastery from authorized completed assessments and unexpired vivas. Recompute after corrections and enrollment changes.
+- [x] **7.2 — Adaptive recommendations.** Prioritize low scores, show recent evidence and select easy, medium or hard practice.
+- [x] **7.3 — Spaced repetition.** Derive question and answer cards from past work, retain citations and schedule recall reviews independently per student.
+- [x] **7.4 — Goals and reports.** Order today’s plan, persist a daily target and compare a rolling seven-day activity report with the preceding week in the learner’s time zone.
+- [x] **7.5 — Reassessment.** Generate practice from the topic’s weakest cited question, score it server-side and recompute mastery without changing formal grades or coins.
+
+Verification passed with distinct fixture histories, scoped card reviews and a reassessment that raised mastery from 50% to 70% and moved practice from easy to medium. The production build, both offline smoke suites and 105 automated tests passed. Live Gemini produced a cited practice question on synthetic text after a transient 503 retry. Live Atlas was not exercised.
 
 **Done when** students with different performance histories receive distinct, evidence-based recommendations that update after reassessment.
 
@@ -311,3 +315,7 @@ Local checks passed with 27 backend, 17 Python and 11 Chrome tests, production b
 ## Interface follow-up - Dropdown menus
 
 All frontend select fields now use the shared Radix Select component with themed pop-up menus. The production build and 15 fixture Chrome tests passed, including mobile keyboard navigation, focus restoration, question type changes and the default exam timer. No backend changes were required for the dropdown update.
+
+## Past results interface
+
+Implemented expanding search, row skeleton handoff, sliding filter indicator and anchored sorting by date or score. Production build and 18 Chrome fixture tests passed, including layout checks at 320, 390 and 744 pixels.

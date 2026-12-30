@@ -5,6 +5,13 @@ const { submitVideo, generateQuiz, generateSummaryAndDoubts, getVideo, getPerson
 const { protect } = require('../middleware/auth');
 
 const { trace } = require('../services/workflowTrace');
+const learning = require('../controllers/learning');
+router.get('/learning', protect, learning.profile);
+router.put('/learning/goal', protect, learning.goal);
+router.post('/learning/review', protect, learning.review);
+router.post('/learning/practice', protect, learning.start);
+router.post('/learning/answer', protect, learning.answer);
+
 const workflows = require('../controllers/workflows');
 router.post('/workflows', protect, trace('create'), workflows.create);
 router.get('/workflows', protect, trace('list'), workflows.list);

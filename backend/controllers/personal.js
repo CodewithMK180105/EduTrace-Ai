@@ -235,6 +235,7 @@ exports.deleteVideo = async (req, res) => {
     const quizIds = await Quiz.find({ videoId }).distinct('_id');
     await QuizAttempt.deleteMany({ quizId: { $in: quizIds } });
     await Quiz.deleteMany({ videoId });
+    await require('../models/Learning').clear({ videoId });
     await require('../models/Viva').deleteMany({ videoId });
     await ChatSession.deleteMany({ videoId });
     await require('../models/StudyWorkflow').deleteMany({ videoId });

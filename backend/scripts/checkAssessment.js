@@ -78,6 +78,9 @@ module.exports = async (base, owner, peer, room, video) => {
   const updated = await call('/quiz/history', peer);
   assert.equal(updated.attempts[0].totalScore, 33);
   assert.equal(updated.attempts[0].provisional, false);
+  const learning = '/personal/learning';
+  const topic = async () => (await call(learning, peer)).topics.find(t=>t.name === 'Queues');
+  assert.equal((await topic()).mastery, 40);
   const coach = path + '/agents/' + attemptId + '/recommend';
   if (process.env.ASSESSMENT_FIXTURE) {
     const finished = (await call(resume, peer, {})).workflow;
@@ -85,6 +88,7 @@ module.exports = async (base, owner, peer, room, video) => {
     assert.equal(finished.outputs.evaluate.totalScore, 33);
     assert.equal(finished.outputs.recommend.activity.citation.startTime, 10);
     await call(edit, owner, { ...decision, version: 2, score: 3 }, 'PUT');
+    assert.equal((await topic()).mastery, 60);
     const changed = (await call(workflows + '/' + workflow.id, peer)).workflow;
     assert.equal(changed.status, 'ready');
     assert.deepEqual(changed.outputs, {});
@@ -102,6 +106,7 @@ module.exports = async (base, owner, peer, room, video) => {
   assert.equal(after.coins, before.coins);
   await require('../models/Classroom').updateOne({ _id: room.id }, { $pull: { students: peer._id } });
   assert.deepEqual((await call('/quiz/history', peer)).attempts, []);
+  assert.equal(await topic(), undefined);
   await call(coach, peer, {}, 'POST', 404);
   await call(resume, peer, {}, 'POST', 404);
   assert.deepEqual((await call(workflows, peer)).workflows, []);
