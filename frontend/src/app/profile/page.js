@@ -2,7 +2,8 @@
 import { useAuth } from '@/context/AuthContext';
 import { Access, Stats, useResource } from '@/components/ui/Workspace';
 import { Button } from '@/components/ui/Button';
-import { LogOut } from 'lucide-react';
+import Link from 'next/link';
+import { LogOut, Plug } from 'lucide-react';
 
 function Account() {
   const { user, logout } = useAuth();
@@ -16,10 +17,20 @@ function Account() {
           <h1 className="page-title">{account.name}</h1>
           <p>{account.email}</p>
         </div>
-        <Button variant="outline" onClick={logout}>
-          <LogOut size={16} />
-          Sign out
-        </Button>
+        <div className="actions">
+          {account.role === 'student' && (
+            <Button asChild>
+              <Link href="/connections">
+                <Plug size={18} />
+                Assistant connections
+              </Link>
+            </Button>
+          )}
+          <Button variant="outline" onClick={logout}>
+            <LogOut size={16} />
+            Sign out
+          </Button>
+        </div>
       </div>
       <Stats user={account} profile />
       <h2>Account details</h2>

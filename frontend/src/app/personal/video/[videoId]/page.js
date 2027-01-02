@@ -47,13 +47,14 @@ export default function StudyPage() {
       </p>
     );
   return data ? (
-    <Workspace key={videoId} source={data.video} quizzes={data.quizzes} />
+    <div className="study-handoff"><Workspace key={videoId} source={data.video} quizzes={data.quizzes} /></div>
   ) : (
     <Loader label="Loading material" />
   );
 }
 
 function Workspace({ source, quizzes }) {
+  const [title, setTitle] = useState(source.title);
   const [saved, save] = useState(source.summary);
   const [selection, setSelection] = useState(null);
   const [page, setPage] = useState(() =>
@@ -62,6 +63,7 @@ function Workspace({ source, quizzes }) {
       Math.max(1, parseInt(new URLSearchParams(window.location.search).get('page'), 10) || 1),
     ),
   );
+  const tabs = ['Quiz', 'Summary', 'Ask AI', 'Plan', 'Voice'];
   const [tab, setTab] = useState('Quiz');
   const [time, setTime] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -99,7 +101,7 @@ function Workspace({ source, quizzes }) {
   return (
     <>
       <Link href="/personal">← Library</Link>
-      <h1 style={{ margin: '1rem 0', fontSize: '1.55rem', overflowWrap: 'anywhere' }}>{source.title}</h1>
+      <h1 style={{ margin: '.45rem 0 .85rem', fontSize: '1.32rem', overflowWrap: 'anywhere' }}>{title}</h1>
       {!pdf && (
         <section className={s.playback} aria-label="Lecture and transcript">
           <div>
@@ -107,6 +109,13 @@ function Workspace({ source, quizzes }) {
               videoId={source.youtubeVideoId}
               onReady={(event) => {
                 player.current = event.target;
+                const published = event.target.getVideoData?.()?.title?.trim();
+                if (published && published !== title && published.length <= 200) {
+                  setTitle(published);
+                  api.put('/personal/video/' + source._id + '/title', {
+                    youtubeVideoId: source.youtubeVideoId, title: published
+                  }).catch(() => { /* Playback remains available if saving fails. */ });
+                }
                 const start = Number(new URLSearchParams(window.location.search).get('t'));
                 if (Number.isFinite(start) && start > 0) event.target.seekTo(start, true);
               }}
@@ -119,7 +128,7 @@ function Workspace({ source, quizzes }) {
               activeTime={time}
               loading={busy}
               onGenerate={regenerate}
-              title={source.title}
+              title={title}
               youtubeUrl={source.youtubeUrl}
             />
           </div>
@@ -136,8 +145,8 @@ function Workspace({ source, quizzes }) {
         <div>
           <section className={'glass-panel ' + s.block}>
             <strong aria-live="polite">{selection === false ? 'Check your selection' : label}</strong>
-            <div className="segmented" style={{ flexWrap: 'wrap' }}>
-              {['Quiz', 'Summary', 'Ask AI', 'Plan', 'Voice'].map((name) => (
+            <div className="segmented study-tabs" style={{ '--index': tabs.indexOf(tab) }}>
+              {tabs.map((name) => (
                 <button key={name} onClick={() => setTab(name)} aria-pressed={name === tab}>
                   {name}
                 </button>

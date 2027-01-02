@@ -15,6 +15,21 @@ function personalVideo(id, userId) {
 }
 
 exports.personalVideo = personalVideo;
+const { displayTitle } = require('../services/videoTitle');
+
+exports.savePlayerTitle = async (req, res) => {
+  const { title, youtubeVideoId } = req.body || {};
+  if (typeof title !== 'string' || !title.trim() || title.length > 200 ||
+      typeof youtubeVideoId !== 'string' || !/^[a-zA-Z0-9_-]{11}$/.test(youtubeVideoId) ||
+      !/^[a-f0-9]{24}$/i.test(req.params.videoId)) return res.sendStatus(400);
+  const video = await Video.findOneAndUpdate({
+    _id: req.params.videoId, uploadedBy: req.user.id, mode: 'personal',
+    sourceType: { $ne: 'pdf' }, youtubeVideoId
+  }, { $set: { title: title.trim(), playerTitle: true } }, { returnDocument: 'after' }).select('title');
+  if (!video) return res.sendStatus(404);
+  await LearningSource.updateOne({ _id: video._id, ownerId: req.user.id }, { $set: { title: video.title } });
+  res.sendStatus(204);
+};
 
 exports.getVideo = async (req, res) => {
   try {
@@ -36,6 +51,7 @@ exports.getVideo = async (req, res) => {
       }
     }
 
+    video.title = displayTitle(video);
     // Fetch quiz history for this video, including attempt status
     const quizzes = await Quiz.find({ videoId: video._id, createdBy: req.user.id })
       .select('title createdAt difficulty totalMCQs totalSAQs isPublished')
@@ -123,6 +139,22 @@ exports.submitVideo = async (req, res) => {
   }
 };
 
+exports.buildQuiz = buildQuiz;
+async function buildQuiz(video, owner, body) {
+    const selected = select(video, body.selection);
+    const assessment = await require('../services/assessment').build(selected, body);
+    const quiz = await Quiz.create({
+      title: `${video.title} Quiz`,
+      videoId: video._id,
+      createdBy: owner,
+      mode: 'personal',
+      ...assessment,
+      isPublished: true
+    });
+
+    return { _id: quiz._id, title: quiz.title, totalMCQs: quiz.totalMCQs, totalSAQs: quiz.totalSAQs };
+}
+
 exports.generateQuiz = async (req, res) => {
   try {
     const { videoId } = req.body;
@@ -130,18 +162,8 @@ exports.generateQuiz = async (req, res) => {
     const video = await personalVideo(videoId, req.user.id);
     if (!video) return res.status(404).json({ success: false, message: 'Video not found' });
 
-    const selected = select(video, req.body.selection);
-    const assessment = await require('../services/assessment').build(selected, req.body);
-    const quiz = await Quiz.create({
-      title: `${video.title} Quiz`,
-      videoId: video._id,
-      createdBy: req.user.id,
-      mode: 'personal',
-      ...assessment,
-      isPublished: true
-    });
-
-    res.status(200).json({ success: true, quiz: { _id: quiz._id, title: quiz.title, totalMCQs: quiz.totalMCQs, totalSAQs: quiz.totalSAQs } });
+    const quiz = await buildQuiz(video, req.user.id, req.body);
+    res.status(200).json({ success: true, quiz });
   } catch (error) {
     console.error(`[Personal Quiz] Error: ${error.message}`);
     return ai.fail(res, error);
@@ -184,9 +206,14 @@ exports.generateSummaryAndDoubts = async (req, res) => {
 
 exports.getPersonalHistory = async (req, res) => {
   try {
-    const videos = await Video.find({ uploadedBy: req.user.id, mode: 'personal' })
-      .select('title sourceType pageCount youtubeVideoId thumbnail createdAt')
-      .sort({ createdAt: -1 });
+    const rows = await Video.find({ uploadedBy: req.user.id, mode: 'personal' }, {
+      title: 1, sourceType: 1, pageCount: 1, youtubeVideoId: 1, thumbnail: 1, createdAt: 1,
+      playerTitle: 1, 'summary.keyTopics.topic': 1, 'transcript.segments': { $slice: 20 }
+    }).sort({ createdAt: -1 }).lean();
+    const videos = rows.map(row => {
+      const { transcript, summary, playerTitle, ...item } = row;
+      return { ...item, title: displayTitle(row) };
+    });
     res.status(200).json({ success: true, videos });
   } catch (error) {
     return ai.fail(res, error);

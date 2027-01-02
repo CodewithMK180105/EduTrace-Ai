@@ -285,6 +285,20 @@ test('PDF text and preview follow the same page without duplicate keys', async (
   await page.route('**/api/personal/pdf/doc/file', (route) =>
     route.fulfill({ body, contentType: 'application/pdf' }),
   );
+  await page.route('**/api/personal/history', route => route.fulfill({ json: { videos: [video] } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/dashboard');
+  await expect(page.locator('a[href="/personal/video/doc"] canvas')).toBeVisible();
+  await page.goto('/personal');
+  await expect(page.locator('a[href="/personal/video/doc"] canvas')).toBeVisible();
+  await page.getByRole('button', {name: 'PDF document'}).click();
+  await page.locator('input[type=file]').setInputFiles({ name: 'Notes.pdf', mimeType: 'application/pdf', buffer: body });
+  const upload = page.getByRole('region', { name: 'Upload preview' });
+  await expect(upload.locator('canvas')).toBeVisible();
+  await upload.getByLabel('Next preview page').click();
+  await expect(upload).toContainText('2 / 2');
+  await fits(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.route('**/api/personal/generate-summary', (route) =>
     route.fulfill({
       json: {
@@ -901,4 +915,114 @@ test('Learning plan, goal, flashcard review and adaptive practice', async ({ pag
   await expect(page.getByText(/20 percentage points above/)).toBeVisible();
   await fits(page);
   await page.screenshot({ path: info.outputPath('week.png') });
+});
+
+test('Students issue and revoke a scoped MCP key', async ({ page }) => {
+  await signedIn(page, 'student');
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.route('**/api/mcp/grants**', route => {
+    const request = route.request();
+    if (request.method() === 'DELETE') return route.fulfill({ status: 204 });
+    if (request.method() === 'POST') {
+      expect(request.postDataJSON()).toEqual({ name: 'Tutor', scopes: ['progress'] });
+      return route.fulfill({ json: { grant: { _id: 'g1', name: 'Tutor', scopes: ['progress'], expiresAt: '2030-01-01' }, token: 'fixture-only' } });
+    }
+    return route.fulfill({ json: { grants: [] } });
+  });
+  await page.goto('/profile');
+  await page.getByText('Assistant connections').click();
+  await page.getByLabel('Assistant name').fill('Tutor');
+  await page.getByLabel(/View results/).check();
+  await page.getByText('Create key').click();
+  await expect(page.getByLabel('Bearer token')).toHaveValue('fixture-only');
+  await fits(page);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByLabel('Bearer token')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Revoke' }).click();
+  await page.getByRole('button', { name: 'Revoke access' }).click();
+  await expect(page.getByText('No assistants have access.')).toBeVisible();
+});
+
+test('Google Drive and Calendar wait for student confirmation', async ({ page }) => {
+  await signedIn(page, 'student');
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.route('**/api/mcp/grants', route => route.fulfill({ json: { grants: [] } }));
+  let writes = 0;
+  let imports = 0;
+  await page.route('**/api/integrations/google**', route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.split('/').pop();
+    if (path === 'files') {
+      const params = new URL(request.url()).searchParams;
+      const second = params.has('pageToken');
+      const name = second ? 'CoursePresentation-2.pdf' :
+        params.has('prefix') ? 'CoursePresentation.pdf' : 'SQL notes.pdf';
+      return route.fulfill({json:{files:[{id:'pdf', name, size:540}],
+        nextPageToken:second ? undefined : 'more'}});
+    }
+    if (path === 'import') {
+      imports++;
+      return route.fulfill({ json: { source: { _id: 'v1' } } });
+    }
+    if (path === 'preview') return route.fulfill({ json: { id: 'event', ...request.postDataJSON() } });
+    if (path === 'confirm') {
+      expect(request.postDataJSON()).toEqual({ id: 'event', confirmed: true });
+      writes++;
+      return route.fulfill({ json: { eventId: 'event' } });
+    }
+    return route.fulfill({ json: { configured: true, scopes: ['drive', 'calendar'] } });
+  });
+  await page.goto('/connections');
+  await page.getByText('Browse PDFs').click();
+  await page.getByLabel('Search Drive PDFs').fill('CoursePresentation');
+  const search = page.waitForRequest(req => req.url().includes('prefix=CoursePresentation'));
+  await page.getByLabel('Search Drive PDFs').press('Enter');
+  await search;
+  await expect(page.getByText('CoursePresentation.pdf')).toBeVisible();
+  await page.getByLabel('Owned by me').check();
+  await page.getByRole('button',{name:'Next',exact:true}).click();
+  await expect(page.getByText('CoursePresentation-2.pdf')).toBeVisible();
+  await page.getByRole('button',{name:'Previous',exact:true}).click();
+  await expect(page.getByText('CoursePresentation.pdf')).toBeVisible();
+  await fits(page);
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(imports).toBe(0);
+  await page.getByLabel('Session title').fill('Practice SQL');
+  await page.getByLabel('Start in local time').fill('2099-04-10T15:30');
+  await fits(page);
+  await page.getByText('Preview event').click();
+  await expect(page.getByRole('dialog')).toContainText('Practice SQL');
+  expect(writes).toBe(0);
+  await page.getByRole('button', { name: 'Add event' }).click();
+  await expect(page.getByText('Revision session added to Google Calendar.')).toBeVisible();
+  expect(writes).toBe(1);
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('button', { name: 'Import PDF' }).click();
+  await expect(page).toHaveURL(/personal\/video\/v1/);
+  expect(imports).toBe(1);
+});
+
+test('Student dashboard uses real weekly totals, sidebar and video frames', async ({page},info) => {
+  await signedIn(page,'student');
+  await page.route('**/api/personal/learning**', route => route.fulfill({json:{
+    report:{current:{average:75,questions:28},days:Array.from({length:7},(_,i)=>({
+      date:'2026-12-2'+i,questions:i+1,reviews:1
+    }))}
+  }}));
+  await page.route('**/api/personal/history',route=>route.fulfill({json:{videos:[
+    {_id:'v1',youtubeVideoId:'fixture0001',title:'Redis in production',createdAt:'2026-12-21'}
+  ]}}));
+  await page.route('https://img.youtube.com/**',route=>route.fulfill({contentType:'image/svg+xml',
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#215e50"/></svg>'}));
+  await page.goto('/dashboard');
+  await expect(page.locator('.score-ring')).toHaveText('75%');
+  await expect(page.locator('.activity-bars > div')).toHaveCount(7);
+  await expect(page.locator('.material-frame img')).toBeVisible();
+  await expect(page.locator('.signed-nav')).toHaveCSS('position','fixed');
+  await fits(page);
+  await page.screenshot({path:info.outputPath('overview.png')});
+  await page.setViewportSize({width:390,height:844});
+  await fits(page);
 });

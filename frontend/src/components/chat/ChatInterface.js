@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Send, BookOpen, MessagesSquare, LoaderCircle, Clock } from 'lucide-react';
+import { Send, BookOpen, MessagesSquare, Clock } from 'lucide-react';
 import { Button, Loader } from '@/components/ui/Button';
 import api from '@/lib/api';
 
@@ -232,7 +232,7 @@ function LectureChat({ videoId, selection, onPage }) {
           <div role="status" className="answer">
             {preview || (
               <>
-                <LoaderCircle className="spin" size={17} /> Checking your material…
+                <span className="agent-orbit" aria-hidden="true" /> Checking your material<span className="typing-dots" aria-hidden="true"><i/><i/><i/></span>
               </>
             )}
           </div>

@@ -43,6 +43,8 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 app.use(helmet());
+// Keep OAuth codes, state and Drive page tokens out of access logs.
+app.use('/api/integrations/google', require('./routes/google'));
 // Traced study requests use operation labels instead of URL paths containing record IDs.
 app.use(morgan('dev', { skip: (_req, res) => res.hasHeader('X-Study-Trace') }));
 
@@ -54,6 +56,7 @@ app.get('/', (req, res) => {
 // Routes will go here
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/personal', require('./routes/personal'));
+app.use('/api/mcp', require('./routes/mcp'));
 app.use('/api/classroom', require('./routes/classroom'));
 app.use('/api/quiz', require('./routes/quiz'));
 app.use('/api/chat', require('./routes/chat'));

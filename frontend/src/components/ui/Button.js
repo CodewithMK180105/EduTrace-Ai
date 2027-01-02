@@ -1,6 +1,6 @@
 import { Slot } from '@radix-ui/react-slot';
 import { cva } from 'class-variance-authority';
-import { LoaderCircle } from 'lucide-react';
+
 
 export const buttonVariants = cva('btn', {
   variants: {
@@ -28,7 +28,7 @@ export function Button({ asChild, busy, disabled, size, variant, className, chil
         children
       ) : (
         <>
-          {busy && <LoaderCircle size={17} className="spin" />}
+          {busy && <Orbit />}
           {children}
         </>
       )}
@@ -46,4 +46,14 @@ export function Loader({ label = 'Loading' }) {
       <i />
     </div>
   );
+}
+
+export function Orbit() {
+  return <span className="agent-orbit" aria-hidden="true" />;
+}
+
+export function DotWave() {
+  return <span className="dot-wave" role="status" aria-label="Loading preview">
+    {Array.from({length: 12}, (_, i) => <i key={i} style={{animationDelay: ((i % 4) + Math.floor(i/4)) * 90 + 'ms'}} />)}
+  </span>;
 }

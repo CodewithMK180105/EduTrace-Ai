@@ -12,6 +12,7 @@ const videoSchema = new mongoose.Schema({
   chapters: [{ title: String, start: Number, end: Number }],
   youtubeUrl: { type: String, required() { return this.sourceType !== 'pdf'; } },
   youtubeVideoId: { type: String },
+  playerTitle: Boolean,
   title: { type: String },
   thumbnail: { type: String },
   duration: { type: Number }, // seconds

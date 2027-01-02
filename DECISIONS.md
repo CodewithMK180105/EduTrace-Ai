@@ -163,3 +163,29 @@ Derive the profile from currently visible completed quiz attempts, completed viv
 Use easy practice below 60%, medium from 60% to below 85%, and hard from 85%. Practice uses Gemini with an authorized source excerpt and a prior question to avoid repeating it verbatim. Give one pending question per learner and topic for up to an hour. Clear the private prompt on submission and retain the outcome separately from rewarded quizzes.
 
 Generate flashcards directly from authorized feedback and excerpts. Retry missed recall in ten minutes. Schedule successive correct recalls after 1, 3, 7, 14 and 30 days, capped at 30. Ratings affect timing and activity only. Default to five daily actions. Use the browser time zone for calendar days. Count graded questions and card reviews toward the goal, and compare question averages over the current and previous seven days. Data derived from a viva expires with it.
+
+## D029 - Scoped assistant access
+
+Use the official MCP SDK with stateless Streamable HTTP at `/api/mcp`. Student account authentication manages grants. Each assistant gets an independent 30-day random bearer key. Store only its digest and grant metadata. Check expiry, account role and scopes on every request and apply existing source and assessment permissions. Revocation blocks subsequent calls. It cannot retract content already shared or cancel an in-flight operation.
+
+Separate materials, progress and creation permissions. Creation can save activities without additional confirmation, so leave all permissions unchecked initially. Do not expose raw files, rubrics or management tools through MCP. Outbound providers and external write confirmations belong to 8B and await provider approval.
+
+## D030 - Google Drive and Calendar through a private MCP adapter
+
+Use the official SDK client and server with in-memory transport inside Express. Only authenticated students can invoke the fixed operations in the Connections screen. No external MCP host or arbitrary target URL is accepted. Drive listing uses drive.readonly for existing files and restricts the interface to PDFs. Calendar uses calendar.events.owned and writes only to the primary calendar. Both permissions are broader than the exposed operations. Each student chooses scopes separately for one Google connection.
+
+Use OAuth authorization code with PKCE, expiring one-use state, an authenticated finish request and AES-256-GCM encrypted refresh tokens. Keep the verifier in the originating tab. Skip access logging on integration routes. Refresh on demand. Disconnect deletes credentials locally before requesting Google revocation. Show a warning if remote revocation fails.
+
+Confirm imports in the UI and reuse private PDF ingestion. Calendar previews expire after five minutes and bind the event to its owner and connection version. Atomically consume the preview before insertion and use its ID as the Google event ID. Check the calendar before retrying an ambiguous provider failure.
+
+## D031 - PDF previews and Google test access
+
+Render the selected file in the browser before upload. Fetch existing PDFs only as their rows enter view, reuse the local PDF.js worker and release object URLs on unmount. This downloads the private PDF for a visible thumbnail and avoids public document URLs. Keep Google in testing and explicitly request account selection at consent.
+
+## D032 - Drive discovery
+
+Send escaped filename prefixes and optional ownership filters to Drive before pagination. Sort by creation time so recently uploaded older documents surface. Keep navigation outside the bounded result list and retain the applied filters across page changes.
+
+## D033 - Study workspace and lecture metadata
+
+Use the existing learning report for dashboard charts and keep motion compatible with reduced-motion settings. Use the current YouTube embed and approved transcript provider for published titles. No new metadata service or credentials are required. Treat contextual labels as fallbacks. Only update the signed-in owner's personal lecture with a matching video ID. Preserve PDF names.

@@ -277,14 +277,22 @@ Verification passed with distinct fixture histories, scoped card reviews and a r
 
 ### 8A — EduTrace MCP server
 
-- [ ] Start with read-only tools for listing sources, searching material, retrieving summaries, and viewing results, progress, and weak topics.
-- [ ] Reuse Express permission checks and test isolation across users and classrooms.
-- [ ] Add tools for generating assessments, study plans, and flashcards.
+- [x] Start with read-only tools for listing sources, searching material, retrieving summaries, and viewing results, progress, and weak topics.
+- [x] Reuse Express permission checks and test isolation across users and classrooms.
+- [x] Add tools for generating assessments, study plans, and flashcards.
+
+Student setup is under **Profile > Assistant connections**. The local SDK smoke test exercises all nine tools over HTTP with disposable MongoDB and simulated generation. No hosted assistant was used.
 
 ### 8B — External MCP clients
 
-- [ ] Connect approved services for importing Google Drive materials, exporting Notion notes, scheduling calendar events, and studying GitHub repositories or research sources.
-- [ ] Scope permissions per integration, support revocation, and require confirmation before external changes.
+- [x] 8B.1 — Connect Google Drive using student OAuth and a self-hosted MCP adapter. Search by filename prefix, filter by ownership and import selected PDFs up to 8 MB.
+- [x] 8B.2 — Preview and confirm a revision session on the student's primary Google Calendar.
+- [x] Separate Drive and Calendar scopes, protect stored refresh tokens, support disconnect and require one-use approval for writes.
+- [x] Verify the approved account appears in the matching Google Cloud test audience.
+- [ ] Verify a live Google consent flow, Drive import, Calendar event and disconnect with a test user.
+- [ ] Future integrations subject to approval include Notion export, GitHub study and research sources.
+
+The local HTTP fixture passed with simulated Google responses, disposable MongoDB and the in-process MCP client and server. No live Google account was connected during testing.
 
 **Done when** an authorized assistant can retrieve a student's progress and EduTrace can use an approved external integration while respecting permissions and confirmation requirements.
 
@@ -319,3 +327,9 @@ All frontend select fields now use the shared Radix Select component with themed
 ## Past results interface
 
 Implemented expanding search, row skeleton handoff, sliding filter indicator and anchored sorting by date or score. Production build and 18 Chrome fixture tests passed, including layout checks at 320, 390 and 744 pixels.
+
+### Workspace UI follow-up
+
+- [x] Desktop sidebar and mobile navigation, compact study controls and gliding activity selection.
+- [x] Weekly activity and score charts, document and lecture frames, loading states and contextual lecture labels.
+- [ ] Verify live YouTube player title capture on a lecture missing its original metadata.

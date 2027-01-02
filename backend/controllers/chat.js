@@ -86,3 +86,5 @@ exports.getChatHistory = async (req, res) => {
     return ai.fail(res, error);
   }
 };
+
+exports.accessibleVideo = accessibleVideo;

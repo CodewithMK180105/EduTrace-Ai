@@ -204,6 +204,8 @@ module.exports = async (server, owner, peer) => {
   if (fixture) await require('./checkLearning')({ json, request, peer, owner });
   if (fixture) await require('./checkVoice')({ server, owner, peer, payload, json, request });
   if (fixture) await require('./checkStudy')({ json, request, payload, peer });
+  if (fixture) await require('./checkMcp')('http://127.0.0.1:'+server.address().port,owner,peer,String(id));
+  if (fixture) await require('./checkGoogle')({request,owner,peer,raw,server});
   const deleted = await request(details, undefined, owner, 'DELETE');
   assert.equal(deleted.status, 200);
   if (fixture) assert.equal(await require('../models/StudyWorkflow').countDocuments({ videoId: id }), 0);

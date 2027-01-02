@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, ArrowUpRight, Menu, X, LogOut, Coins } from 'lucide-react';
+import { LayoutDashboard, Library, MessagesSquare, Users, ClipboardList, Gift, Target, Plug, BookOpen, ArrowUpRight, Menu, X, LogOut, Coins } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCoins } from '@/context/CoinsContext';
 import { ThemeToggle } from '@/components/ui/Interface';
@@ -17,6 +17,14 @@ export function Brand() {
       EduTrace
     </Link>
   );
+}
+
+const icons = { Dashboard: LayoutDashboard, Library, 'Ask AI': MessagesSquare,
+  Classes: Users, Results: ClipboardList, Rewards: Gift, Learning: Target, Connections: Plug };
+
+function NavIcon({ name }) {
+  const Icon = icons[name];
+  return Icon ? <Icon size={18} aria-hidden="true" /> : null;
 }
 
 export default function Navbar() {
@@ -50,11 +58,13 @@ export default function Navbar() {
           ? [
               ['Library', '/personal'],
               ['Ask AI', '/doubt-solver'],
+              ['Learning', '/learning'],
             ]
           : []),
         ['Classes', '/college/' + user.role],
         ['Results', '/results'],
         ['Rewards', '/store'],
+        ...(user.role === 'student' ? [['Connections', '/connections']] : []),
       ]
     : [
         ['Overview', '/'],
@@ -64,7 +74,7 @@ export default function Navbar() {
       ];
   return (
     <header
-      className="topbar"
+      className={user && path !== '/' ? 'topbar signed-nav' : 'topbar'}
       onKeyDown={(e) => {
         if (e.key === 'Escape') setOpen(false);
       }}
@@ -87,7 +97,7 @@ export default function Navbar() {
                   : ''
               }
             >
-              {name}
+              <NavIcon name={name} />{name}
             </Link>
           ))}
           {user ? (

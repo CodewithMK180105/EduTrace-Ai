@@ -123,15 +123,9 @@ const fetchTranscript = async (url) => {
       };
     });
 
-    // If no title from API, use first 50 chars of transcript as title
-    if (!videoTitle && segments.length > 0) {
-      videoTitle = segments[0].text.substring(0, 50) + (segments[0].text.length > 50 ? '...' : '');
-      console.log('[TranscriptService] Using first segment as title:', videoTitle);
-    }
-
     const transcriptData = {
       videoId,
-      title: videoTitle || 'YouTube Video',
+      title: videoTitle?.trim() || require('./videoTitle').contextualTitle(segments),
       raw: rawText.trim(),
       segments
     };

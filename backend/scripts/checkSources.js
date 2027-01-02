@@ -51,6 +51,8 @@ async function check() {
   app.use('/auth', require('../routes/auth'));
   app.use('/chat', require('../routes/chat'));
   app.use('/personal', require('../routes/personal'));
+  app.use('/mcp', require('../routes/mcp'));
+  app.use('/integrations/google', require('../routes/google'));
   const server = app.listen(0, '127.0.0.1');
   require('../services/voiceSocket')(server, ['http://localhost:3000']);
   await once(server, 'listening');
@@ -63,6 +65,15 @@ async function check() {
   }
   try {
     const base = 'http://127.0.0.1:' + server.address().port;
+    const titleRequest = user => fetch(base+'/personal/video/'+personal.id+'/title',{
+      method:'PUT', headers:{'Content-Type':'application/json',
+        Authorization:'Bearer '+jwt.sign({ id:user.id },process.env.EDUTRACE_JWT_SECRET)},
+      body:JSON.stringify({youtubeVideoId:common.youtubeVideoId,title:'Lecture'})
+    });
+    assert.equal((await titleRequest(peer)).status,404);
+    assert.equal((await titleRequest(owner)).status,204);
+    assert.equal((await Video.findById(personal.id)).playerTitle,true);
+    const verifyRemoval = await require('./checkMcp')(base,peer,owner,shared.id,personal.id);
     const login = await fetch(base + '/auth/login', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: owner.email, password: 'fixture-password' })
@@ -85,6 +96,7 @@ async function check() {
     await Classroom.updateOne({ _id: room.id }, { $set: { students: [] } });
     assert.equal((await request(shared, peer)).status, 404);
     assert.equal((await request(shared, peer, { question: 'Review?', sessionId: history.id })).status, 404);
+    await verifyRemoval();
     console.log('Personal access, history isolation, citations and enrollment revocation passed');
     if (process.argv.includes('--documents')) await require('./checkDocuments')(server, owner, peer);
   } finally {

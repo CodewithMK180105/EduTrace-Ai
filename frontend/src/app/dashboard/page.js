@@ -1,6 +1,8 @@
 'use client';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, FileText, Users, MessagesSquare, Video, Gift, ClipboardList, Target } from 'lucide-react';
+import Charts from './Charts';
+import { MaterialCover } from '../personal/PdfPreview';
+import { ArrowRight, BookOpen, Users, MessagesSquare, Gift, ClipboardList, Target } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Button, Loader } from '@/components/ui/Button';
 import { Access, useResource, Stats } from '@/components/ui/Workspace';
@@ -15,7 +17,7 @@ function Overview() {
   const items = student ? data?.videos : data?.classrooms;
   const target = student ? '/personal' : '/college/instructor';
   return (
-    <div className="animate-fade-in">
+    <div className="animate-fade-in overview">
       <div className="between page-header">
         <div>
           <div className="eyebrow">Dashboard</div>
@@ -67,12 +69,12 @@ function Overview() {
                 key={item._id}
                 href={target + (student ? '/video/' : '/') + item._id}
               >
-                {student ? item.sourceType === 'pdf' ? <FileText /> : <Video /> : <Users />}
+                {student ? <MaterialCover item={item} /> : <Users />}
                 <div>
                   <strong>{item.title || item.name}</strong>
                   <small>
                     {student
-                      ? new Date(item.createdAt).toLocaleDateString()
+                      ? (item.pageCount ? item.pageCount + ' pages | ' : '') + new Date(item.createdAt).toLocaleDateString()
                       : item.students.length + ' students'}
                   </small>
                 </div>
@@ -82,6 +84,7 @@ function Overview() {
           )}
         </section>
         <aside className="side">
+          {student && <Charts />}
           <h3>Quick links</h3>
           {student && (
             <Link className="list-row" href="/learning">

@@ -8,6 +8,7 @@ import { Loader, Button } from '@/components/ui/Button';
 import { useInterface } from '@/components/ui/Interface';
 import { Access } from '@/components/ui/Workspace';
 import api from '@/lib/api';
+import { MaterialCover, UploadPreview } from './PdfPreview';
 import styles from './study.module.css';
 
 export default function Library() {
@@ -117,6 +118,7 @@ function PersonalModeHome() {
                   onChange={(e) => setFile(e.target.files[0])}
                 />
               </label>
+              {file && <UploadPreview file={file} key={file.name + file.lastModified + file.size} />}
               <small>
                 Text-based PDFs up to 8 MB and 500 pages. Scans require OCR first. Study requests send
                 selected text to Gemini.
@@ -156,13 +158,7 @@ function PersonalModeHome() {
               style={{ flex: 1, flexWrap: 'nowrap' }}
               href={'/personal/video/' + item._id}
             >
-              {item.sourceType === 'pdf' ? (
-                <FileText />
-              ) : item.thumbnail?.startsWith('https://img.youtube.com/') ? (
-                <img src={item.thumbnail} alt="" />
-              ) : (
-                <Video />
-              )}
+              <MaterialCover item={item} />
               <span>
                 {item.title}
                 <small>

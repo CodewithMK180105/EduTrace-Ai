@@ -111,9 +111,9 @@ function endpoint(handler) {
   };
 }
 
-exports.create = endpoint(async req => {
-  const input = plan(req.body || {});
-  const owner = req.user.id;
+exports.create = endpoint(req => savePlan(plan(req.body || {}), req.user.id));
+exports.createPlan = (owner, body) => savePlan(plan(body), owner);
+async function savePlan(input, owner) {
   const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
   if (input.quizId) {
     const quiz = requireAccess(await authorizedQuiz(input.quizId, owner));
@@ -142,7 +142,7 @@ exports.create = endpoint(async req => {
   }
   if (flow.fingerprint !== fingerprint) throw new FlowError(409, 'Request ID already used for another plan.');
   return { workflow: view(flow, (await context(flow, true)).attempt) };
-});
+}
 
 function key(req) {
   return { _id: requireAccess(id(req.params.id) && req.params.id), owner: req.user.id };

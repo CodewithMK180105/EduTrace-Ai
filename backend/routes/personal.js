@@ -30,6 +30,7 @@ router.post('/pdf', protect, express.raw({ type: 'application/pdf', limit: '8mb'
 router.get('/pdf/:id/file', protect, documents.file);
 router.get('/history', protect, getPersonalHistory);
 router.get('/video/:videoId', protect, getVideo);
+router.put('/video/:videoId/title', protect, require('../controllers/personal').savePlayerTitle);
 router.post('/generate-quiz', protect, generateQuiz);
 router.post('/generate-summary', protect, generateSummaryAndDoubts);
 router.post('/generate-transcript', protect, generateTranscript);

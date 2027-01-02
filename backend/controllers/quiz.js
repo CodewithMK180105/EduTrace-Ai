@@ -6,9 +6,7 @@ const PDFDocument = require('pdfkit');
 const assessment = require('../services/assessment');
 const ai = require('../services/aiClient');
 
-exports.history = async (req, res) => {
-  try {
-    const studentId = req.user.id;
+async function attemptHistory(studentId) {
     const classes = await Classroom.find({ students: studentId }).select('name').lean();
     const names = new Map(classes.map(room => [String(room._id), room.name]));
     const rows = await QuizAttempt.find({ studentId, status: 'completed' })
@@ -33,6 +31,13 @@ exports.history = async (req, res) => {
         provisional: Boolean(quiz.classroomId && row.saqAnswers?.some(a => a.uncertain && !a.review?.at))
       };
     });
+    return attempts;
+}
+exports.attemptHistory = attemptHistory;
+
+exports.history = async (req, res) => {
+  try {
+    const attempts = await attemptHistory(req.user.id);
     res.set('Cache-Control', 'private, no-store').json({ success: true, attempts });
   } catch (error) {
     return ai.fail(res, error);

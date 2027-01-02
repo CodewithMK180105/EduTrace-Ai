@@ -209,7 +209,7 @@ function Thread({ id }) {
                   <Output step={k} flow={flow} />
                   {i === done &&
                     (busy ? (
-                      <Loader label="Working on your plan" />
+                      <span role="status"><span className="agent-orbit" /> Working on your plan</span>
                     ) : flow.status === 'awaiting_review' ? (
                       <p>Your instructor is reviewing your answers. Check again after the review.</p>
                     ) : flow.status === 'awaiting_submission' ? (

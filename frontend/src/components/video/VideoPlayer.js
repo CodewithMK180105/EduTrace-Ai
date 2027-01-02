@@ -1,6 +1,9 @@
+import { useState } from 'react';
+import { DotWave } from '@/components/ui/Button';
 import YouTube from 'react-youtube';
 
 export default function VideoPlayer({ videoId, onReady, startSeconds }) {
+  const [ready, setReady] = useState(null);
   const opts = {
     height: '100%',
     width: '100%',
@@ -22,10 +25,12 @@ export default function VideoPlayer({ videoId, onReady, startSeconds }) {
       }}
     >
       <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}>
+        {ready !== videoId && <DotWave />}
         <YouTube
           videoId={videoId}
           opts={opts}
-          onReady={onReady}
+          onReady={event => { setReady(videoId); onReady?.(event); }}
+          onError={() => setReady(videoId)}
           className="w-full h-full"
           iframeClassName="w-full h-full"
           style={{ width: '100%', height: '100%' }}

@@ -6,7 +6,7 @@ EduTrace supports YouTube lectures, text PDFs, summaries, contextual chat, selec
 
 ## Current state
 
-**Phase 7 personalized and adaptive learning is implemented. Phase 8 MCP integration is next. Phase 3 is implemented in Personal Learning. A live SerpApi request returned 402 captions. The fresh development database is separate from the old data. Phase 0 remains open.** Use [PHASE.md](PHASE.md) for the completion checklist and [DECISIONS.md](DECISIONS.md) for architectural decisions. Update this summary when implementation, verification, or the next priority changes.
+**Phase 7 personalized and adaptive learning is implemented. Phase 8A is implemented. Phase 8B Google Drive and Calendar are implemented with live verification pending. Phase 3 is implemented in Personal Learning. A live SerpApi request returned 402 captions. The fresh development database is separate from the old data. Phase 0 remains open.** Use [PHASE.md](PHASE.md) for the completion checklist and [DECISIONS.md](DECISIONS.md) for architectural decisions. Update this summary when implementation, verification, or the next priority changes.
 
 | Area | Current implementation |
 | --- | --- |
@@ -127,3 +127,40 @@ Implemented expanding search, row skeleton handoff, sliding filter indicator and
 Restart Express, FastAPI and the frontend. Open Dashboard → My learning or /learning as a student. No new provider or credentials are needed. Existing completed quizzes and unexpired vivas populate the profile. Plan prioritizes weak topics with source-based practice. Cards schedules recall. Weekly compares the last seven calendar days with the previous seven in the browser time zone. See D028 for the scoring policy.
 
 The production build, 38 backend, 48 Python and 19 Chrome tests and both offline smoke suites passed. Disposable MongoDB checks covered different users, a 50% to 70% mastery update, duplicate ratings, regrading, revoked access and viva removal. A live Gemini check retried a 503 and produced a new cited question on synthetic material. No live Atlas workflow was used for Phase 7.
+
+## Phase 8A assistant access
+
+Students can open **Profile > Assistant connections**, name an assistant and select permissions. Start with progress alone to ask about weak topics. Copy the displayed server URL and one-time key into a trusted client's Streamable HTTP settings. Use the key as a bearer token in the Authorization header. Use HTTPS outside localhost. The client must support manually configured headers and be able to reach the backend. A hosted client cannot reach a student's localhost directly.
+
+| Permission | Tools |
+| --- | --- |
+| Materials | `list_sources`, `search_material`, `get_summary` |
+| Progress | `get_results`, `get_progress`, `weak_topics`, `generate_flashcards` |
+| Create | `generate_assessment`, `create_study_plan` |
+
+Search matches literal text within one source. Results include up to 25 recent attempts. Daily totals use UTC. Review cards come from due feedback. Creation requires a personal source ID, so pair it with materials access for discovery. Assessment generation spends generation quota. Resume saved plans inside EduTrace.
+
+Run `npm.cmd --prefix backend test` for in-memory SDK coverage. Run `.venv/Scripts/python.exe smoke.py --documents` from ai-service for local HTTP checks including key revocation, classroom removal, private sources, plan retries and simulated quiz generation. This passed locally. No live provider, Atlas or hosted assistant was tested for MCP.
+
+## Phase 8B Google Workspace
+
+Use the Google web OAuth client configured in `backend/.env.local`. See `backend/.env.local.example` for the four Google settings. Keep the 32-byte hex token key private and stable across restarts and backend replicas. Losing the key requires disconnecting and reconnecting accounts. Restart Express after changing settings.
+
+1. Open the frontend at `http://localhost:3000` and sign in as a student. The frontend origin must match EDUTRACE_FRONTEND_URL so the OAuth verifier stays in the same tab and origin. Register `http://127.0.0.1:5050/api/integrations/google/callback` as the exact local Google redirect URI.
+2. Open the student profile and choose **Assistant connections** in the header beside **Sign out**. Under Google Workspace, choose Drive, Calendar or both. Connect with an OAuth test account. Check which permissions were granted after returning.
+3. Browse PDFs and confirm one import. Check that the private document opens. Preview a future session and cancel first, then approve a separate preview and check the primary calendar.
+4. Disconnect to remove local access and request Google revocation. Existing imports and events remain. Reconnect to change permissions.
+
+The document smoke suite replaces Google endpoints with fixtures and exercises the HTTP routes, refresh, PDF ingestion, scope and owner isolation, concurrent confirmation and disconnect. The production build and 41 backend tests passed. Live consent, provider permissions and writes remain unverified. No Google tool is exposed to inbound assistant keys.
+
+Google Cloud showed zero testers when diagnosing the 403. The matching project now lists the approved test account. Start a new connection and choose that account. Google consent and live operations remain unverified.
+
+Library PDF uploads include local page navigation before submission. Recent material and the library display first-page previews for visible PDF rows using the authenticated private file endpoint.
+
+Connections now shows Drive and Calendar side by side on wider screens. Search by the beginning of the PDF name across Drive, optionally select Owned by me, and use Previous or Next within filtered results. The newest uploads appear first. A file above 8 MB stays visible with its limit indicated. A simulated search cannot confirm availability of a specific user's PDF.
+
+## Dashboard and material presentation
+
+The student dashboard reads seven local calendar days from the existing learning report. Columns count questions and reviews. The ring shows the average for graded questions, with an empty state for no scores. Desktop navigation becomes a sidebar above 980px. Mobile uses the menu.
+
+Dashboard and library share first-page previews and YouTube thumbnails. The PDF badge is removed. If a title is unavailable, the server prefers saved topics then recurring transcript terms. Opening a personal lecture can repair the title using the embedded player's metadata. Previously created quiz names are unchanged. The production build, 42 backend tests, 22 Chrome tests with simulated accounts and disposable document smoke suite passed. Live player metadata remains unverified.

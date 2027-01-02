@@ -164,3 +164,5 @@ exports.answer = route(async (req, res, owner, { id, answer }) => {
   res.json({ correct, explanation, solution: options.find(o => o.label === correctAnswer).text,
     citation: card.citation, videoId: card.videoId, classroomId: card.classroomId, report: card.report });
 });
+
+exports.load = load;
